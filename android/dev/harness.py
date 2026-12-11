@@ -19,7 +19,7 @@ os.makedirs(OUT, exist_ok=True)
 SITE = "https://eticket.railway.gov.bd"
 APP = "https://appassets.androidplatform.net"
 TPL = open(os.path.join(HERE, "mock_site.html")).read()
-LOGIN_TPL = open(os.path.join(HERE, "mock_login.html")).read()
+LOGIN_TPL = open(os.path.join(HERE, "mock_login_turnstile.html")).read()
 SCRIPTS = ["shared/selectors.js", "shared/utils.js", "site/overlay.js", "site/prompts.js", "site/search-form.js",
            "site/passengers.js", "site/flow.js", "site/login.js", "site/bridge.js", "site/main.js"]
 cfg = {"avail": 6}
@@ -143,6 +143,8 @@ class Native:
             self.alarm = obj.get("at"); self.reply(self.app, mid, {"exact": False, "at": self.alarm})
         elif kind == "cancelAlarm":
             self.alarm = None; self.reply(self.app, mid, True)
+        elif kind in ("showSite", "showApp"):
+            self.view = kind; self.reply(self.app, mid, True)
         elif kind == "keepAwake":
             self.awake = bool(obj.get("on")); self.reply(self.app, mid, True)
         else:
@@ -215,7 +217,8 @@ async def main():
             if "/booking/train/search" in url:
                 await route.fulfill(status=200, content_type="text/html", body=TPL.replace("window.MOCK_CFG", json.dumps(cfg)))
             elif "/login" in url:
-                await route.fulfill(status=200, content_type="text/html", body=LOGIN_TPL)
+                body = LOGIN_TPL.replace("<script>", f"<script>window.MOCK_AUTOPASS = {json.dumps(bool(cfg.get('autopass')))};", 1)
+                await route.fulfill(status=200, content_type="text/html", body=body)
             else:
                 await route.fulfill(status=200, content_type="text/html", body="<html><body><h1>Bangladesh Railway</h1><a href='/login'>Login</a></body></html>")
 
@@ -333,6 +336,41 @@ async def main():
         await app.screenshot(path=os.path.join(OUT, "11_settings.png"), full_page=True)
         await app.click("#tabbar [data-go=home]"); await app.click("#signinBtn"); await asyncio.sleep(0.3)
         await app.screenshot(path=os.path.join(OUT, "12_signin.png"))
+
+        # I. sign-in with Cloudflare's "Verify you are human": user ticks it, helper presses LOGIN
+        await app.click("#signinCancel")
+        async def sign_in(user, pw):
+            await app.click("#signinBtn"); await asyncio.sleep(0.3)
+            await app.fill("#loginUser", user); await app.fill("#loginPass", pw)
+            await app.click("#signinSubmit")
+        await sign_in("01712345678", "secret")
+        waiting = await until(app, "document.getElementById('signinSheet').hidden", 15)
+        shown_site = getattr(nat, "view", None) == "showSite"
+        pressed_early = await site.evaluate("!!window.__got")
+        await site.screenshot(path=os.path.join(OUT, "13_turnstile_wait.png"))
+        await site.frame_locator("iframe").locator("#c").check()
+        ok = await until(site, "location.search.includes('welcome') || location.pathname.startsWith('/booking/train/search')", 10)
+        back = await until(app, "document.getElementById('toast').textContent.includes('Signed in')", 8)
+        got = await site.evaluate("window.__got || null") if not ok else "navigated"
+        check("I sign-in: you tick the human check, helper presses LOGIN, back to app (and to the search)", waiting and shown_site and not pressed_early and ok and back and nat.view == "showApp",
+              f"sheet closed={waiting} site shown={shown_site} pressed-before-tick={pressed_early} signed-in={ok} toast={back} view={nat.view}")
+
+        # J. wrong password after the tick: sheet reopens with the site's error
+        await sign_in("01712345678", "wrong")
+        await until(app, "document.getElementById('signinSheet').hidden", 15)
+        await site.frame_locator("iframe").locator("#c").check()
+        ok = await until(app, "!document.getElementById('signinSheet').hidden && document.getElementById('signinStatus').textContent.includes('Invalid')", 12)
+        check("J wrong password: error shown in the app", ok, await app.evaluate("document.getElementById('signinStatus').textContent"))
+        await app.screenshot(path=os.path.join(OUT, "14_signin_error.png"))
+        await app.click("#signinCancel")
+
+        # K. Cloudflare passes by itself: no tick needed, no switch to the site
+        cfg["autopass"] = True
+        nat.view = None
+        await sign_in("01712345678", "secret")
+        ok = await until(app, "document.getElementById('toast').textContent.includes('Signed in')", 15)
+        check("K auto-passed check signs in without showing the site", ok and nat.view in (None, "showApp"), f"view={nat.view}")
+        cfg.pop("autopass")
 
         real_errs = [e for e in errs if "favicon" not in e]
         check("H no script errors", not real_errs, "; ".join(real_errs)[:600])

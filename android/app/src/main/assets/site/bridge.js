@@ -87,7 +87,9 @@
       if (input) { input.scrollIntoView({ block: "center" }); input.focus(); }
       return { ok: !!input };
     },
-    LOGIN: (m) => Login.signIn(m.username, m.password),
+    // Results that arrive after the human check are pushed as { type: "login" }.
+    LOGIN: (m) => Login.signIn(m.username, m.password, (ev) => broadcast({ type: "login", result: ev })),
+    LOGIN_CANCEL: () => { Login.cancel(); return { ok: true }; },
     PASSENGERS: (m) => (Array.isArray(m.profiles) ? Passengers.autofill(m.profiles) : { ok: false, note: "Invalid profiles." })
   };
 

@@ -34,7 +34,8 @@
     awake: null,
     arming: false,
     armNavAt: 0,
-    attn: null
+    attn: null,
+    login: null           // { wasOnResults, status } while waiting for the human check
   };
 
   // ================================================================ utils
@@ -91,6 +92,7 @@
     if (msg.type === "hello") { S.connected = true; renderConn(); Stations.refreshFromSite().catch(() => {}); }
     else if (msg.type === "state") { S.connected = true; S.site = msg.state; onSiteState(); }
     else if (msg.type === "panel") { S.panel = msg.panel; renderLive(); }
+    else if (msg.type === "login") onLoginEvent(msg.result || {});
     else if (msg.type === "reply") {
       const r = S.pending.get(msg.id);
       if (r) { S.pending.delete(msg.id); r(msg.reply || { ok: false }); }
@@ -136,6 +138,9 @@
   }
 
   function onSiteState() {
+    // Signed in while we waited for the human check (the page may have reloaded).
+    const page = pageNow();
+    if (S.login && page && !page.loginForm && !page.path.toLowerCase().includes("/login")) signedIn();
     renderConn();
     renderTrains();
     renderLive();
@@ -324,7 +329,8 @@
         }));
       }
     }
-    Native.call("siteStatus", { text: `${p.mode === "IDLE" ? "Helper attached" : p.mode === "DRY-RUN" ? "Practice" : "Live"} · ${p.step}${p.timer ? ` · ${p.timer.value}` : ""}` });
+    if (S.login) Native.call("siteStatus", { text: S.login.status });
+    else Native.call("siteStatus", { text: `${p.mode === "IDLE" ? "Helper attached" : p.mode === "DRY-RUN" ? "Practice" : "Live"} · ${p.step}${p.timer ? ` · ${p.timer.value}` : ""}` });
     if (S.lastRunning !== running) { S.lastRunning = running; renderTrains(); }
     updateAwake();
   }
@@ -516,14 +522,14 @@
 
   // ---- sign in: fills the official login form in the railway page ----
   function signinStatus(text, kind = "") { const st = $("signinStatus"); st.textContent = text; st.className = `status ${kind}`; }
-  async function openSignin() {
+  async function openSignin(message, kind) {
     const data = await Native.storage.get("rememberedUser");
     $("loginUser").value = data.rememberedUser || "";
     $("rememberUser").checked = !!data.rememberedUser;
     $("loginPass").value = "";
     $("loginPass").type = "password";
     $("pwToggle").textContent = "Show";
-    signinStatus("");
+    signinStatus(typeof message === "string" ? message : "", kind || "");
     $("signinSheet").hidden = false;
     ($("loginUser").value ? $("loginPass") : $("loginUser")).focus();
   }
@@ -562,11 +568,16 @@
       const reply = await Promise.race([replyP.then((r) => (r.timeout ? navigated : r)), navigated])
         || { ok: false, state: "needs-user", note: "No answer from the site yet — check the railway page." };
       if (reply.ok) {
+        S.login = { wasOnResults, status: "" };
         signinStatus("Signed in. ✓", "ok");
-        toast("Signed in to Bangladesh Railway.", "ok");
-        setTimeout(closeSignin, 900);
-        const b = S.booking;
-        if (wasOnResults && b.from && b.to && b.date && b.class1) Native.call("navigate", { url: U.searchUrl(b) });
+        setTimeout(signedIn, 700);
+      } else if (reply.state === "captcha") {
+        // Cloudflare's "Verify you are human": you tick it on the real page.
+        S.login = { wasOnResults, status: "Tick “Verify you are human” above — I’ll press LOGIN for you", at: Date.now() };
+        closeSignin();
+        Native.call("siteStatus", { text: S.login.status });
+        showSite();
+        toast("Tick “Verify you are human” on the railway page. I’ll sign you in as soon as it’s accepted.");
       } else if (reply.state === "needs-user") {
         signinStatus(reply.note, "warn");
         setTimeout(() => { closeSignin(); showSite(); }, 1600);
@@ -577,6 +588,29 @@
     } finally {
       btn.disabled = false;
     }
+  }
+
+  function signedIn() {
+    if (!S.login) return;
+    const ctx = S.login;
+    S.login = null;
+    closeSignin();
+    Native.call("showApp");
+    toast("Signed in to Bangladesh Railway. ✓", "ok");
+    const b = S.booking;
+    if (ctx.wasOnResults && b.from && b.to && b.date && b.class1) { S.connected = false; Native.call("navigate", { url: U.searchUrl(b) }); }
+    renderLive();
+  }
+
+  /** Results pushed by the page after the human check. */
+  function onLoginEvent(r) {
+    if (!S.login) return;
+    if (r.state === "verifying") { S.login.status = "Verified ✓ — signing in…"; Native.call("siteStatus", { text: S.login.status }); return; }
+    if (r.ok) return signedIn();
+    S.login = null;
+    Native.call("showApp");
+    openSignin(r.note || "Sign-in didn’t finish.", r.state === "needs-user" ? "warn" : "error");
+    renderLive();
   }
 
   // ---- clock sync ----

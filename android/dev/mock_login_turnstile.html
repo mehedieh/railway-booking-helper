@@ -1,0 +1,30 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Login | Mock BR</title></head><body>
+<!-- Mimics the live site (Dec 2026): LOGIN disabled until both fields are filled and
+     Cloudflare Turnstile ("Verify you are human") has produced a token. -->
+<app-login><form id="lf" onsubmit="return false">
+  <input id="mobile" type="text" placeholder="Enter your mobile number" formcontrolname="mobile_number">
+  <input id="pw" type="password" placeholder="Enter your password">
+  <div id="ts" class="cf-turnstile" style="display:none"></div>
+  <button type="submit" class="login-btn" disabled>LOGIN</button>
+  <div id="err"></div>
+</form></app-login>
+<script>
+const $ = (id) => document.getElementById(id);
+let token = "";
+function update() {
+  if ($("mobile").value && $("ts").style.display === "none") {
+    $("ts").style.display = "block";
+    $("ts").innerHTML = '<iframe title="Widget containing a Cloudflare security challenge" style="width:300px;height:65px;border:1px solid #ccc" srcdoc="<label><input type=checkbox id=c> Verify you are human</label><script>document.getElementById(\'c\').onchange=()=>setTimeout(()=>parent.__solve(),400)<\/script>"></iframe><input type="hidden" name="cf-turnstile-response" value="">';
+    if (window.MOCK_AUTOPASS) setTimeout(window.__solve, 500);
+  }
+  document.querySelector(".login-btn").disabled = !($("mobile").value && $("pw").value && token);
+}
+window.__solve = () => { token = "0.mock-turnstile-token-abcdef"; document.querySelector('[name=cf-turnstile-response]').value = token; update(); };
+["input", "keyup", "change"].forEach((t) => { $("mobile").addEventListener(t, update); $("pw").addEventListener(t, update); });
+$("lf").addEventListener("submit", () => {
+  const m = $("mobile").value, p = $("pw").value;
+  window.__got = { m, plen: p.length, token };
+  if (m === "01712345678" && p === "secret") setTimeout(() => location.href = "/?welcome=1", 300);
+  else setTimeout(() => { $("err").innerHTML = '<div class="alert alert-danger">Invalid mobile number or password.</div>'; }, 200);
+});
+</script></body></html>

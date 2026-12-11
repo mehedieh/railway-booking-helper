@@ -91,7 +91,14 @@
       username: 'input[type="tel"], input[name*="mobile" i], input[id*="mobile" i], input[formcontrolname*="mobile" i], input[name*="phone" i], input[type="email"], input[name*="user" i]',
       password: 'input[type="password"]',
       submitText: /^(log ?in|sign ?in|login now)$/i,
-      errorText: /invalid|incorrect|wrong|not match|not found|doesn.?t exist|does not exist|failed|blocked|try again/i
+      errorText: /invalid|incorrect|wrong|not match|not found|doesn.?t exist|does not exist|failed|blocked|try again/i,
+      // VERIFIED (Dec 2026): a Cloudflare Turnstile "Verify you are human" box
+      // appears under the password once you start typing. YOU tick it; the
+      // helper only notices when Cloudflare has accepted it.
+      turnstile: Object.freeze({
+        widget: 'iframe[src*="challenges.cloudflare.com"], iframe[title*="cloudflare" i], .cf-turnstile, [id^="cf-chl-widget"], [class*="turnstile" i]',
+        token: 'input[name="cf-turnstile-response"], input[name*="turnstile" i]'
+      })
     }),
 
     // UNVERIFIED, used only to PAUSE. The helper never touches CAPTCHA.
@@ -102,6 +109,7 @@
         'iframe[src*="recaptcha"]',
         'iframe[src*="hcaptcha"]',
         'iframe[title*="challenge" i]',
+        'iframe[src*="challenges.cloudflare.com"]',
         'img[src*="captcha" i]',
         'input[name*="captcha" i]'
       ]),
