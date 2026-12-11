@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>BD Rail Helper</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3 10 14M21 3l-7 18-4-7-7-4 18-7Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="9.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-seat" viewBox="0 0 24 24"><path d="M7 4v9h9l2 7M7 13l-1 7M11 4v5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M8 4v15M8 4 4.5 7.5M8 4l3.5 3.5M16 20V5M16 20l-3.5-3.5M16 20l3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-train" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="14" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 10h14M8.5 21l1.5-4M15.5 21 14 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="9" cy="13.5" r="1" fill="currentColor"/><circle cx="15" cy="13.5" r="1" fill="currentColor"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H14v-5h-4v5H5.5A1.5 1.5 0 0 1 4 19Z" fill="currentColor"/></symbol>
+    <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2.5 2.5 0 0 0 0 5v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a2.5 2.5 0 0 0 0-5Z" fill="currentColor"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7Z" fill="currentColor"/></symbol>
+    <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5" fill="currentColor"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5Z" fill="currentColor"/><circle cx="17" cy="9" r="2.6" fill="currentColor" opacity=".6"/><path d="M16 14.6c2.8 0 4.8 1.6 5.5 4.4H17" fill="currentColor" opacity=".6"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm8.3 5.1-1.6-.9a7 7 0 0 0 0-1.4l1.6-.9-1.7-3-1.7.8a7 7 0 0 0-1.2-.7L15.5 5h-3.4l-.2 1.5a7 7 0 0 0-1.2.7l-1.7-.8-1.7 3 1.6.9a7 7 0 0 0 0 1.4l-1.6.9 1.7 3 1.7-.8c.4.3.8.5 1.2.7l.2 1.5h3.4l.2-1.5c.4-.2.8-.4 1.2-.7l1.7.8Z" fill="currentColor" transform="translate(-1.8 0)"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.6 5.4 3.6 8.5s-1.1 5.9-3.6 8.5c-2.5-2.6-3.6-5.4-3.6-8.5S9.5 6.1 12 3.5Z" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  </defs>
+</svg>
+
+<main id="app">
+
+  <!-- ============================== HOME ============================== -->
+  <section class="screen" id="screen-home">
+    <header class="hero">
+      <div class="hero-row">
+        <div class="hello">
+          <span class="avatar"><svg><use href="#i-train"/></svg></span>
+          <div>
+            <small id="helloLine">Assalamu alaikum 👋</small>
+            <h1>Where are you going?</h1>
+          </div>
+        </div>
+        <button class="hero-btn" id="signinBtn" type="button" aria-label="Sign in to the railway site">
+          <svg><use href="#i-user"/></svg><span class="hero-dot" id="signDot" hidden></span>
+        </button>
+      </div>
+    </header>
+
+    <form class="card search-card" id="searchForm" autocomplete="off">
+      <div class="route">
+        <label class="route-field" for="from">
+          <svg class="ico"><use href="#i-send"/></svg>
+          <span class="rf"><small>From</small><input id="from" data-key="from" placeholder="From station" autocapitalize="words" spellcheck="false"></span>
+        </label>
+        <div class="route-sep"><button type="button" class="swap" id="swapBtn" aria-label="Swap stations"><svg><use href="#i-swap"/></svg></button></div>
+        <label class="route-field" for="to">
+          <svg class="ico"><use href="#i-pin"/></svg>
+          <span class="rf"><small>To</small><input id="to" data-key="to" placeholder="Destination" autocapitalize="words" spellcheck="false"></span>
+        </label>
+        <div class="suggest" id="fromList" role="listbox" hidden></div>
+        <div class="suggest" id="toList" role="listbox" hidden></div>
+      </div>
+
+      <div class="grid2">
+        <label class="box-field" for="date">
+          <svg class="ico"><use href="#i-cal"/></svg>
+          <span class="rf"><small>Date</small><b class="date-text" id="dateText">Pick a date</b><input type="date" id="date" data-key="date" class="date-cover"></span>
+        </label>
+        <label class="box-field" for="class1">
+          <svg class="ico"><use href="#i-seat"/></svg>
+          <span class="rf"><small>Class</small><select id="class1" data-key="class1"></select></span>
+        </label>
+      </div>
+      <div class="chips" id="dateChips">
+        <button type="button" class="chip" data-days="0">Today</button>
+        <button type="button" class="chip" data-days="1">Tomorrow</button>
+        <button type="button" class="chip" data-days="2">+2 days</button>
+        <button type="button" class="chip" data-days="10">+10 days</button>
+      </div>
+
+      <div class="grid2">
+        <div class="box-field">
+          <svg class="ico"><use href="#i-user"/></svg>
+          <span class="rf"><small>Seats</small>
+            <span class="stepper"><button type="button" data-step="-1" aria-label="Fewer seats">−</button><b id="seatsVal">1</b><button type="button" data-step="1" aria-label="More seats">+</button></span>
+          </span>
+        </div>
+        <label class="box-field switch-field" for="dryRun">
+          <span class="rf"><small>Practice mode</small><span class="sf-val" id="dryLabel">Dry-run on</span></span>
+          <input type="checkbox" class="switch" id="dryRun" data-key="dryRun">
+        </label>
+      </div>
+
+      <button class="btn primary block lg" id="searchBtn" type="submit">Search trains</button>
+    </form>
+
+    <div class="sec-head"><h2>Auto-book at release time</h2><span class="pill muted" id="clockPill">--:--:--</span></div>
+    <div class="card sched">
+      <div class="banner ok" id="scheduleBanner" hidden>
+        <svg class="ico"><use href="#i-clock"/></svg>
+        <div><b id="scheduleText"></b><small id="scheduleSub"></small></div>
+        <button class="btn ghost sm" id="cancelScheduleBtn" type="button">Cancel</button>
+      </div>
+      <div class="sched-row">
+        <label class="box-field grow" for="startTime">
+          <svg class="ico"><use href="#i-clock"/></svg>
+          <span class="rf"><small>Start at (Dhaka time)</small><input id="startTime" data-key="startTime" placeholder="08:00:00 AM" inputmode="text"></span>
+        </label>
+        <button class="btn primary" id="scheduleBtn" type="button">Schedule</button>
+      </div>
+      <p class="small muted" id="syncStatus">Clock not synced yet — it syncs when you schedule.</p>
+      <p class="small muted">Search your route first so the train list is ready. The phone wakes and opens the helper 2 minutes before the start; leave it on charge.</p>
+    </div>
+
+    <div id="lastRunSec" hidden>
+      <div class="sec-head"><h2>Last booking</h2><button class="link" type="button" data-go="live">Live view</button></div>
+      <div id="lastRunCard"></div>
+    </div>
+
+    <div class="card conn" id="connCard">
+      <span class="led" id="connLed"></span>
+      <div class="conn-text"><b id="connTitle">Opening the railway site…</b><small id="connText">The helper is attached automatically.</small></div>
+      <button class="btn ghost sm" type="button" id="openSiteBtn">Open site</button>
+    </div>
+    <div class="spacer"></div>
+  </section>
+
+  <!-- ============================== TRAINS ============================== -->
+  <section class="screen" id="screen-trains" hidden>
+    <header class="hero compact">
+      <div class="bar">
+        <button class="hero-btn ghost" type="button" data-go="home" aria-label="Back"><svg><use href="#i-back"/></svg></button>
+        <div class="bar-title"><h1 id="routeTitle">Trains</h1><small id="routeMeta">Search to see trains</small></div>
+        <button class="hero-btn ghost" type="button" id="refreshBtn" aria-label="Refresh train list"><svg><use href="#i-refresh"/></svg></button>
+      </div>
+      <div class="date-strip" id="dateStrip"></div>
+    </header>
+    <div class="filters" id="timeFilter">
+      <button type="button" class="fchip" data-value="" aria-checked="true">All</button>
+      <button type="button" class="fchip" data-value="seats">Seats left</button>
+      <button type="button" class="fchip" data-value="morning">Morning</button>
+      <button type="button" class="fchip" data-value="afternoon">Afternoon</button>
+      <button type="button" class="fchip" data-value="evening">Evening</button>
+      <button type="button" class="fchip" data-value="night">Night</button>
+    </div>
+    <div class="list" id="trainList"></div>
+    <div class="spacer tall"></div>
+    <button class="fab" type="button" id="autoBtn"><svg><use href="#i-bolt"/></svg>Auto-book best</button>
+  </section>
+
+  <!-- ============================== LIVE ============================== -->
+  <section class="screen" id="screen-live" hidden>
+    <header class="hero compact">
+      <div class="bar">
+        <span class="hero-btn ghost placeholder"></span>
+        <div class="bar-title"><h1>Live booking</h1><small id="liveSub">Mirrors the railway page as it happens</small></div>
+        <button class="hero-btn ghost" type="button" id="liveSiteBtn" aria-label="Show the railway page"><svg><use href="#i-globe"/></svg></button>
+      </div>
+    </header>
+
+    <div class="card attn" id="attnCard" hidden>
+      <b id="attnTitle"></b><span id="attnText"></span>
+      <div class="row-btns"><button class="btn primary sm" type="button" id="attnSiteBtn">Open railway page</button><button class="btn ghost sm" type="button" id="attnDismiss">Dismiss</button></div>
+    </div>
+
+    <article class="ticket live-card">
+      <div class="t-top">
+        <div class="live-head"><span class="mode" id="liveMode">IDLE</span><span class="small muted" id="liveRoute"></span></div>
+        <h2 class="live-step" id="liveStep">Idle</h2>
+        <div class="timer-pill" id="liveTimer" hidden><span id="liveTimerLabel"></span><b id="liveTimerVal"></b></div>
+      </div>
+      <div class="perf"></div>
+      <div class="t-bottom">
+        <button class="btn accent block lg" type="button" id="livePrimary" hidden></button>
+        <div class="row-btns">
+          <button class="btn ghost" type="button" id="liveShowSite">Railway page</button>
+          <button class="btn danger" type="button" id="liveStop">Stop</button>
+        </div>
+      </div>
+    </article>
+
+    <div class="card otp" id="otpCard" hidden>
+      <b>Enter your OTP on the railway page</b>
+      <span>Your seats are held and the payment timer is running. The helper never types the code — your keyboard can paste it from the SMS.</span>
+      <span class="timer-pill" id="otpTimer"></span>
+      <button class="btn accent block" type="button" id="goOtpBtn">Go to OTP →</button>
+    </div>
+
+    <div class="sec-head"><h2>Activity</h2><button class="link" type="button" id="printBtn">Print / save page</button></div>
+    <ol class="log card" id="liveLog"><li class="muted">Nothing yet. Book a train or start auto-book.</li></ol>
+    <div class="spacer"></div>
+  </section>
+
+  <!-- ============================== PASSENGERS ============================== -->
+  <section class="screen" id="screen-pax" hidden>
+    <header class="hero compact">
+      <div class="bar"><span class="hero-btn ghost placeholder"></span>
+        <div class="bar-title"><h1>Passengers</h1><small>Saved on this phone only</small></div>
+        <span class="hero-btn ghost placeholder"></span></div>
+    </header>
+    <div class="card">
+      <div class="seg" id="paxCount" role="radiogroup" aria-label="Number of passengers">
+        <button type="button" data-value="1">1</button><button type="button" data-value="2">2</button>
+        <button type="button" data-value="3">3</button><button type="button" data-value="4">4</button>
+      </div>
+    </div>
+    <div id="paxCards"></div>
+    <div class="card">
+      <button class="btn primary block" type="button" id="paxFillBtn">Fill passenger form on the railway page</button>
+      <p class="small muted" id="paxStatus">Fills the form only — never submits it. Check every value.</p>
+      <button class="link danger-text" type="button" id="paxClearBtn">Delete saved passengers</button>
+    </div>
+    <div class="spacer"></div>
+  </section>
+
+  <!-- ============================== SETTINGS ============================== -->
+  <section class="screen" id="screen-settings" hidden>
+    <header class="hero compact">
+      <div class="bar"><span class="hero-btn ghost placeholder"></span>
+        <div class="bar-title"><h1>Preferences</h1><small id="versionLine">BD Rail Helper</small></div>
+        <span class="hero-btn ghost placeholder"></span></div>
+    </header>
+
+    <div class="sec-head"><h2>Trains &amp; class</h2></div>
+    <div class="card form">
+      <label class="field">Preferred trains, in order <small>Name or number, e.g. Subarna or 702</small>
+        <input id="train1" data-key="train1" placeholder="1st choice"></label>
+      <input id="train2" data-key="train2" placeholder="2nd choice (optional)">
+      <input id="train3" data-key="train3" placeholder="3rd choice (optional)">
+      <label class="field">Backup class<select id="class2" data-key="class2"></select></label>
+      <div class="field">Departure time
+        <div class="seg wrap" data-key="timeFilter" id="timeFilterPref">
+          <button type="button" data-value="">Any</button><button type="button" data-value="early">Early</button>
+          <button type="button" data-value="morning">Morning</button><button type="button" data-value="afternoon">Afternoon</button>
+          <button type="button" data-value="evening">Evening</button><button type="button" data-value="midnight">Midnight</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="sec-head"><h2>Seats</h2></div>
+    <div class="card form">
+      <label class="field">Preferred coaches <small>e.g. CHA, UMO, KA</small><input id="coaches" data-key="coaches" placeholder="Any coach" autocapitalize="characters"></label>
+      <label class="toggle">Only use these coaches<input type="checkbox" class="switch" data-key="restrictCoaches"></label>
+      <div class="field">Seat choice
+        <div class="seg" data-key="seatPref"><button type="button" data-value="any">Any</button><button type="button" data-value="window">Window</button><button type="button" data-value="specific">Specific</button></div>
+      </div>
+      <label class="field">Specific seats <small>e.g. 21, 22 or CHA-21</small><input id="seatNumbers" data-key="seatNumbers" placeholder="Only for “Specific”"></label>
+      <div class="field">If preferred seats are gone
+        <div class="seg" data-key="fallback"><button type="button" data-value="any">Take any seats</button><button type="button" data-value="skip">Skip the coach</button></div>
+      </div>
+      <label class="toggle">Split across coaches if needed<input type="checkbox" class="switch" data-key="splitCoaches"></label>
+      <label class="toggle">Auto-accept the coach service-charge prompt<small>Off by default. Prompts about payment, OTP or blocks always pause.</small><input type="checkbox" class="switch" data-key="autoAcceptSurcharge"></label>
+    </div>
+
+    <div class="sec-head"><h2>Run</h2></div>
+    <div class="card form">
+      <label class="toggle">Practice mode (dry-run)<small>Stops before CONTINUE PURCHASE.</small><input type="checkbox" class="switch" data-key="dryRun"></label>
+      <div class="grid2">
+        <label class="field">Attempts<input type="number" min="1" max="50" data-key="maxTries" inputmode="numeric"></label>
+        <label class="field">Seconds between<input type="number" min="3" max="60" data-key="retryEvery" inputmode="numeric"></label>
+      </div>
+      <label class="toggle">Refresh the train list between attempts<input type="checkbox" class="switch" data-key="refreshBetweenRetries"></label>
+      <label class="toggle">Refresh at the scheduled second<input type="checkbox" class="switch" data-key="reloadAtStart"></label>
+      <div class="field">Click speed
+        <div class="seg" data-key="speed"><button type="button" data-value="human">Human</button><button type="button" data-value="fast">Fast</button><button type="button" data-value="max">Max</button></div>
+      </div>
+    </div>
+
+    <div class="sec-head"><h2>Phone</h2></div>
+    <div class="card form">
+      <div class="perm"><div><b>Notifications</b><small id="permNotif">Checking…</small></div><button class="btn ghost sm" type="button" id="permNotifBtn">Allow</button></div>
+      <div class="perm"><div><b>Exact alarms</b><small id="permAlarm">Checking…</small></div><button class="btn ghost sm" type="button" id="permAlarmBtn">Allow</button></div>
+      <div class="perm"><div><b>Battery optimisation</b><small>Set the helper to “Unrestricted” so a scheduled start isn’t delayed.</small></div><button class="btn ghost sm" type="button" id="batteryBtn">Open</button></div>
+      <div class="perm"><div><b>Clock</b><small id="syncDetail">Not synced yet.</small></div><button class="btn ghost sm" type="button" id="syncBtn">Sync</button></div>
+    </div>
+
+    <div class="sec-head"><h2>Account &amp; data</h2></div>
+    <div class="card form">
+      <div class="perm"><div><b>Railway sign-in</b><small>Sign out of eticket.railway.gov.bd in this app.</small></div><button class="btn ghost sm" type="button" id="signOutBtn">Sign out</button></div>
+      <div class="perm"><div><b>Last booking record</b><small>Remove the summary shown on Home.</small></div><button class="btn ghost sm" type="button" id="clearLastBtn">Clear</button></div>
+    </div>
+
+    <div class="card note">
+      <b>What the helper will and won’t do</b>
+      <ul>
+        <li>It clicks the same buttons you would on the official site, signed in as you.</li>
+        <li>It never types CAPTCHA or OTP codes and never touches payment.</li>
+        <li>It asks once before CONTINUE PURCHASE (or stops there in practice mode).</li>
+        <li>Max 4 seats, max 50 attempts, at least 3 s apart. Use it for your own journeys.</li>
+      </ul>
+    </div>
+    <div class="spacer"></div>
+  </section>
+</main>
+
+<nav class="tabbar" id="tabbar">
+  <button type="button" data-go="home" aria-current="page"><svg><use href="#i-home"/></svg><span>Home</span></button>
+  <button type="button" data-go="trains"><svg><use href="#i-train"/></svg><span>Trains</span></button>
+  <button type="button" data-go="live"><svg><use href="#i-ticket"/></svg><span>Live</span><i class="tab-dot" id="liveDot" hidden></i></button>
+  <button type="button" data-go="pax"><svg><use href="#i-people"/></svg><span>Passengers</span></button>
+  <button type="button" data-go="settings"><svg><use href="#i-gear"/></svg><span>Settings</span></button>
+</nav>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<!-- Sign-in sheet -->
+<div class="sheet-backdrop" id="signinSheet" hidden>
+  <form class="sheet" id="signinForm" autocomplete="on">
+    <div class="sheet-grip"></div>
+    <h2>Sign in to Bangladesh Railway</h2>
+    <p class="small muted">Fills the official login form for you. Your password is never saved by the helper.</p>
+    <label class="field">Mobile number<input id="loginUser" name="username" type="tel" autocomplete="username" placeholder="01XXXXXXXXX" inputmode="tel"></label>
+    <label class="field">Password
+      <span class="pw"><input id="loginPass" name="password" type="password" autocomplete="current-password"><button type="button" class="pw-toggle" id="pwToggle" aria-label="Show password">Show</button></span>
+    </label>
+    <label class="toggle">Remember my mobile number<input type="checkbox" class="switch" id="rememberUser"></label>
+    <p class="status" id="signinStatus"></p>
+    <button class="btn primary block lg" type="submit" id="signinSubmit">Sign in</button>
+    <div class="row-btns"><button class="btn ghost" type="button" id="signinSiteBtn">Sign in on the site</button><button class="btn ghost" type="button" id="signinCancel">Cancel</button></div>
+  </form>
+</div>
+
+<script src="../shared/selectors.js"></script>
+<script src="../shared/utils.js"></script>
+<script src="native.js"></script>
+<script src="stations.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

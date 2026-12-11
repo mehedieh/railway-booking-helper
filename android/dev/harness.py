@@ -1,0 +1,342 @@
+"""
+Desktop test bench for the Android app's web layer.
+
+Plays the part of MainActivity.kt in Python: two Chromium pages stand in for
+the two WebViews (railway site + helper UI), BDRNative is emulated, and the
+helper bundle is injected into the railway page exactly as the app does.
+The railway site is the extension's mock (dev/mock_site.html).
+
+Usage: python3 dev/harness.py [out_dir]
+"""
+import asyncio, json, os, sys, time
+from playwright.async_api import async_playwright
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+ASSETS = os.path.join(ROOT, "app", "src", "main", "assets")
+OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "out")
+os.makedirs(OUT, exist_ok=True)
+SITE = "https://eticket.railway.gov.bd"
+APP = "https://appassets.androidplatform.net"
+TPL = open(os.path.join(HERE, "mock_site.html")).read()
+LOGIN_TPL = open(os.path.join(HERE, "mock_login.html")).read()
+SCRIPTS = ["shared/selectors.js", "shared/utils.js", "site/overlay.js", "site/prompts.js", "site/search-form.js",
+           "site/passengers.js", "site/flow.js", "site/login.js", "site/bridge.js", "site/main.js"]
+cfg = {"avail": 6}
+
+
+def bundle():
+    read = lambda p: open(os.path.join(ASSETS, p)).read()
+    b = "(function(){\n'use strict';\nif (window.top !== window || window.__bdrBundle) return;\nwindow.__bdrBundle = true;\nvar boot = function(){\n"
+    b += read("site/shim.js").replace("__APP_VERSION__", "2.0.0-test")
+    for f in SCRIPTS:
+        b += "\n;\n" + read(f)
+    b += "\n};\nif (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true }); else boot();\n})();"
+    return b
+
+
+FAKE_NATIVE = """
+window.BDRNative = { onmessage: null, postMessage(s) { window.__toNative(String(s)); } };
+"""
+
+
+class Native:
+    """Python port of MainActivity's message handling."""
+    SITE_READ = {"booking"}
+    SITE_WRITE = {"lastRun"}
+
+    def __init__(self, site, app):
+        self.site, self.app = site, app
+        self.store = {}
+        self.site_ready = False
+        self.route_seq = 0
+        self.waiters = {}
+        self.resume = None
+        self.resume_at = 0
+        self.events = []      # (name, data) emitted to app
+        self.calls = []       # kinds the app called
+        self.alarm = None
+        self.awake = False
+
+    async def _post(self, page, obj):
+        try:
+            await page.evaluate("m => window.BDRNative.onmessage && window.BDRNative.onmessage({ data: m })", json.dumps(obj))
+        except Exception:
+            pass
+
+    def post(self, page, obj):
+        asyncio.get_event_loop().create_task(self._post(page, obj))
+
+    def reply(self, page, mid, data):
+        if mid:
+            self.post(page, {"kind": "reply", "id": mid, "data": data})
+
+    def emit(self, name, data):
+        self.events.append((name, data))
+        self.post(self.app, {"kind": "event", "name": name, "data": data})
+
+    def changed(self, changes):
+        if not changes:
+            return
+        self.emit("changed", changes)
+        fs = {k: v for k, v in changes.items() if k in self.SITE_READ}
+        if fs and self.site_ready:
+            self.post(self.site, {"kind": "changed", "data": fs})
+
+    def sset(self, obj):
+        ch = {}
+        for k, v in obj.items():
+            self.store[k] = v
+            ch[k] = {"newValue": v}
+        return ch
+
+    async def navigate(self, url):
+        self.site_ready = False
+        self.emit("siteNav", {"url": url})
+        try:
+            await self.site.goto(url)
+        except Exception as e:
+            print("nav error", e)
+
+    def on_app(self, raw):
+        m = json.loads(raw)
+        kind, mid, data = m.get("kind"), m.get("id", 0), m.get("data")
+        self.calls.append(kind)
+        obj = data if isinstance(data, dict) else {}
+        if kind == "hello":
+            self.reply(self.app, mid, {"version": "2.0.0-test", "siteReady": self.site_ready, "woke": False,
+                                       "status": {"notifications": True, "exactAlarms": False, "sdk": 34}})
+            if self.site_ready:
+                self.post(self.site, {"kind": "connect"})
+        elif kind == "storageGet":
+            keys = data if isinstance(data, list) else list(self.store)
+            self.reply(self.app, mid, {k: self.store[k] for k in keys if k in self.store})
+        elif kind == "storageSet":
+            self.changed(self.sset(obj)); self.reply(self.app, mid, True)
+        elif kind == "storageRemove":
+            ch = {}
+            for k in data or []:
+                self.store.pop(k, None); ch[k] = {}
+            self.changed(ch); self.reply(self.app, mid, True)
+        elif kind == "toSite":
+            if not self.site_ready:
+                return self.reply(self.app, mid, {"ok": False, "note": "The railway page is still loading."})
+            self.route_seq += 1
+            self.waiters[self.route_seq] = mid
+            self.post(self.site, {"kind": "route", "id": self.route_seq, "data": data})
+        elif kind == "portPost":
+            self.post(self.site, {"kind": "portMsg", "data": data}); self.reply(self.app, mid, self.site_ready)
+        elif kind == "navigate":
+            url = obj.get("url", "")
+            if url.startswith(SITE + "/"):
+                asyncio.get_event_loop().create_task(self.navigate(url)); self.reply(self.app, mid, True)
+            else:
+                self.reply(self.app, mid, False)
+        elif kind == "reloadSite":
+            self.site_ready = False
+            asyncio.get_event_loop().create_task(self.site.reload()); self.reply(self.app, mid, True)
+        elif kind == "timeSync":
+            self.reply(self.app, mid, {"ntp": {"offsetMs": 120, "rttMs": 30, "uncertaintyMs": 15, "host": "time.google.com"},
+                                       "railway": {"offsetMs": 140, "uncertaintyMs": 60, "samples": 10, "rttMs": 90},
+                                       "errors": [], "syncedAt": int(time.time() * 1000)})
+        elif kind == "setAlarm":
+            self.alarm = obj.get("at"); self.reply(self.app, mid, {"exact": False, "at": self.alarm})
+        elif kind == "cancelAlarm":
+            self.alarm = None; self.reply(self.app, mid, True)
+        elif kind == "keepAwake":
+            self.awake = bool(obj.get("on")); self.reply(self.app, mid, True)
+        else:
+            self.reply(self.app, mid, True)
+
+    def on_site(self, raw):
+        m = json.loads(raw)
+        kind, mid, data = m.get("kind"), m.get("id", 0), m.get("data")
+        obj = data if isinstance(data, dict) else {}
+        if kind == "hello":
+            self.site_ready = True
+            self.post(self.site, {"kind": "connect"})
+            self.emit("siteHello", {"url": obj.get("url")})
+        elif kind == "runtime":
+            t = obj.get("type"); now = time.time() * 1000
+            if t == "SAVE_RESUME":
+                self.resume = {"booking": obj.get("booking"), "attempt": obj.get("attempt", 1), "scheduleId": obj.get("scheduleId")}
+                self.resume_at = now; r = {"ok": True}
+            elif t == "TAKE_RESUME":
+                tok = self.resume if self.resume and now - self.resume_at < 120000 else None
+                self.resume = None; r = {"ok": True, "token": tok}
+            elif t == "NOTIFY":
+                self.emit("attention", {"title": obj.get("title"), "message": obj.get("message"), "at": now}); r = {"ok": True}
+            elif t == "SCHEDULE_STARTED":
+                self.emit("scheduleStarted", obj); r = {"ok": True}
+            elif t == "CANCEL_SCHEDULE":
+                self.emit("cancelSchedule", obj); r = {"ok": True}
+            else:
+                r = {"ok": False}
+            self.reply(self.site, mid, r)
+        elif kind == "storageGet":
+            keys = [k for k in (data if isinstance(data, list) else list(self.SITE_READ)) if k in self.SITE_READ]
+            self.reply(self.site, mid, {k: self.store[k] for k in keys if k in self.store})
+        elif kind == "storageSet":
+            self.changed(self.sset({k: v for k, v in obj.items() if k in self.SITE_WRITE})); self.reply(self.site, mid, True)
+        elif kind == "storageRemove":
+            self.reply(self.site, mid, False)
+        elif kind == "routeReply":
+            app_id = self.waiters.pop(mid, None)
+            if app_id:
+                self.reply(self.app, app_id, data)
+        elif kind == "portPost":
+            self.emit("port", data)
+
+
+async def until(page, js, t=20):
+    end = time.time() + t
+    while time.time() < end:
+        try:
+            if await page.evaluate(js):
+                return True
+        except Exception:
+            pass
+        await asyncio.sleep(0.2)
+    return False
+
+
+async def main():
+    results = []
+    def check(name, ok, extra=""):
+        results.append((name, ok)); print(("PASS " if ok else "FAIL ") + name, extra)
+
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(args=["--no-sandbox"])
+        ctx = await browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
+        errs = []
+
+        async def route_site(route):
+            url = route.request.url
+            if "/booking/train/search" in url:
+                await route.fulfill(status=200, content_type="text/html", body=TPL.replace("window.MOCK_CFG", json.dumps(cfg)))
+            elif "/login" in url:
+                await route.fulfill(status=200, content_type="text/html", body=LOGIN_TPL)
+            else:
+                await route.fulfill(status=200, content_type="text/html", body="<html><body><h1>Bangladesh Railway</h1><a href='/login'>Login</a></body></html>")
+
+        async def route_app(route):
+            path = route.request.url.split(APP + "/assets/", 1)[1].split("?")[0]
+            fp = os.path.join(ASSETS, path)
+            if not os.path.isfile(fp):
+                return await route.fulfill(status=404, body="")
+            ctype = {"html": "text/html", "js": "application/javascript", "css": "text/css", "json": "application/json"}[fp.rsplit(".", 1)[1]]
+            await route.fulfill(status=200, content_type=ctype, body=open(fp, "rb").read())
+
+        await ctx.route(SITE + "/**", route_site)
+        await ctx.route(APP + "/**", route_app)
+
+        site = await ctx.new_page()
+        app = await ctx.new_page()
+        nat = Native(site, app)
+        for pg, name, handler in ((site, "site", nat.on_site), (app, "app", nat.on_app)):
+            await pg.expose_function("__toNative", handler)
+            await pg.add_init_script(FAKE_NATIVE)
+            pg.on("pageerror", lambda e, n=name: errs.append(f"{n}: {e}"))
+            pg.on("console", lambda m, n=name: errs.append(f"{n} console: {m.text}") if m.type == "error" else None)
+        await site.add_init_script(bundle())
+
+        await site.goto(SITE + "/")
+        await app.goto(APP + "/assets/ui/index.html")
+        ok = await until(app, "document.getElementById('connTitle').textContent.includes('connected')", 10)
+        check("A helper attaches to the railway page by itself", ok, await app.evaluate("document.getElementById('connText').textContent"))
+        await app.screenshot(path=os.path.join(OUT, "01_home.png"))
+
+        # B. search from Home
+        await app.fill("#from", "Dhak")
+        await asyncio.sleep(0.3)
+        sugg = await app.evaluate("[...document.querySelectorAll('#fromList .opt span')].map(s=>s.textContent).slice(0,3)")
+        await app.screenshot(path=os.path.join(OUT, "02_suggest.png"))
+        await app.click("#fromList .opt")
+        await app.fill("#to", "Chattogram"); await app.keyboard.press("Enter")
+        await app.select_option("#class1", "SNIGDHA")
+        await app.click("#dateChips .chip[data-days='1']")
+        await app.click("[data-step='1']")
+        await asyncio.sleep(0.5)
+        await app.click("#searchBtn")
+        ok = await until(app, "document.querySelectorAll('#trainList .ticket').length === 2")
+        check("B search shows live train list", ok, f"suggestions={sugg} url={site.url.split('?')[1] if '?' in site.url else site.url}")
+        await asyncio.sleep(0.4)
+        await app.screenshot(path=os.path.join(OUT, "03_trains.png"))
+        await app.screenshot(path=os.path.join(OUT, "03b_trains_full.png"), full_page=True)
+
+        # C. dry-run book on the second train
+        await app.click("#trainList .ticket:nth-child(2) .cls .btn")
+        ok = await until(app, "document.getElementById('liveStep').textContent === 'Dry-run complete'")
+        last = nat.store.get("lastRun") or {}
+        check("C one-tap practice booking selects seats", ok, f"train={last.get('train')} seats={last.get('seats')}")
+        await app.screenshot(path=os.path.join(OUT, "04_live_dry.png"), full_page=True)
+        await app.click("#tabbar [data-go=home]"); await asyncio.sleep(0.3)
+        await app.screenshot(path=os.path.join(OUT, "05_home_lastrun.png"), full_page=True)
+
+        # D. live booking, confirm from app, OTP hand-over
+        await app.click("label[for=dryRun]")
+        await asyncio.sleep(0.5)
+        dry = (nat.store.get("booking") or {}).get("dryRun")
+        await site.reload(); await asyncio.sleep(0.4)
+        await app.click("#tabbar [data-go=trains]")
+        await until(app, "document.querySelectorAll('#trainList .ticket').length === 2")
+        await app.click("#trainList .ticket:nth-child(1) .cls .btn")
+        ok1 = await until(app, "!document.getElementById('livePrimary').hidden && document.getElementById('livePrimary').textContent.includes('Confirm')")
+        await app.screenshot(path=os.path.join(OUT, "06_live_confirm.png"), full_page=True)
+        await app.click("#livePrimary")
+        ok2 = await until(app, "!document.getElementById('otpCard').hidden")
+        otp_attr = await site.evaluate("document.querySelector('.rec-otp').getAttribute('autocomplete')")
+        check("D live: confirm, then OTP hand-over", ok1 and ok2 and dry is False,
+              f"dryRun={dry} otp untouched={await site.evaluate('document.querySelector(\".rec-otp\").value===\"\"')} autocomplete={otp_attr} showSite={'showSite' in nat.calls}")
+        await app.screenshot(path=os.path.join(OUT, "07_live_otp.png"), full_page=True)
+        await site.screenshot(path=os.path.join(OUT, "08_site_overlay.png"))
+
+        # E. scheduled auto-book: arms the page, starts on time, survives the reload-at-start
+        await site.evaluate("document.getElementById('closeOtp').click()")
+        await site.goto(site.url); await asyncio.sleep(0.5)
+        await until(app, "document.querySelectorAll('#trainList .ticket').length === 2")
+        nat.store["booking"] = {**nat.store["booking"], "dryRun": True, "speed": "max"}
+        nat.changed({"booking": {"newValue": nat.store["booking"]}})
+        await asyncio.sleep(0.3)
+        await app.click("#tabbar [data-go=home]")
+        target = await app.evaluate("""() => { const U = window.BDR.U; const t = Date.now() + 140 + 12000;
+            const d = new Date(t + U.DHAKA_OFFSET_MS); const p = n => String(n).padStart(2,'0');
+            return `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`; }""")
+        await app.fill("#startTime", target); await app.click("#from"); await asyncio.sleep(0.4)
+        await app.click("#scheduleBtn")
+        ok1 = await until(app, "!document.getElementById('scheduleBanner').hidden", 5)
+        await app.screenshot(path=os.path.join(OUT, "09_scheduled.png"), full_page=True)
+        ok2 = await until(app, "document.getElementById('liveStep').textContent === 'Scheduled'", 15)
+        started = await until(app, "document.getElementById('liveStep').textContent === 'Dry-run complete'", 30)
+        sched_started = any(n == "scheduleStarted" for n, _ in nat.events)
+        check("E scheduled start: armed, fired, ran after reload", ok1 and ok2 and started and sched_started,
+              f"banner={ok1} armed={ok2} done={started} started-event={sched_started} awake-while-armed={nat.awake}")
+
+        # F. passengers fill
+        await app.click("#tabbar [data-go=pax]")
+        await app.fill("[data-pax='0:name']", "Test Passenger"); await app.fill("[data-pax='0:age']", "30")
+        await app.dispatch_event("[data-pax='0:age']", "change"); await asyncio.sleep(0.3)
+        saved = nat.store.get("passengerProfiles")
+        check("F passenger profile saved in app storage only", bool(saved) and saved[0]["name"] == "Test Passenger",
+              f"site can read it: {await site.evaluate('chrome === undefined') if False else 'n/a'}")
+        await app.screenshot(path=os.path.join(OUT, "10_pax.png"), full_page=True)
+
+        # G. the railway page cannot read passenger data or write settings
+        leaked = await site.evaluate("""() => new Promise(res => {
+            const N = window.BDRNative; const prev = N.onmessage; const id = 99999;
+            N.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.id === id) { N.onmessage = prev; res(m.data); } else prev && prev(ev); };
+            N.postMessage(JSON.stringify({ kind: 'storageGet', id, data: ['passengerProfiles', 'booking', 'rememberedUser'] }));
+        })""")
+        check("G page-side access limited to trip settings", "passengerProfiles" not in (leaked or {}) and "booking" in (leaked or {}), str(list((leaked or {}).keys())))
+
+        await app.click("#tabbar [data-go=settings]"); await asyncio.sleep(0.3)
+        await app.screenshot(path=os.path.join(OUT, "11_settings.png"), full_page=True)
+        await app.click("#tabbar [data-go=home]"); await app.click("#signinBtn"); await asyncio.sleep(0.3)
+        await app.screenshot(path=os.path.join(OUT, "12_signin.png"))
+
+        real_errs = [e for e in errs if "favicon" not in e]
+        check("H no script errors", not real_errs, "; ".join(real_errs)[:600])
+        await browser.close()
+    print(f"\n{sum(1 for _, o in results if o)}/{len(results)} passed")
+
+asyncio.run(main())

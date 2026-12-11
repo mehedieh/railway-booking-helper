@@ -1,0 +1,912 @@
+/*
+ * BD Rail Helper — Android interface.
+ *
+ * Drives the railway page that lives underneath this screen, through the
+ * helper scripts the app injects there (see assets/site). It never calls the
+ * railway's servers itself; every booking step is a click on the real site,
+ * signed in as you.
+ *
+ *   app  -> page : search (navigation), BOOK, START, STOP, PRIMARY, FOCUS_OTP,
+ *                  LOGIN, PASSENGERS (port)  ·  ARM, DISARM, GET_STATIONS (route)
+ *   page -> app  : page state + train list, and the run panel, as they change
+ */
+(function () {
+  "use strict";
+  const { SITE, U, Stations } = window.BDR;
+  const $ = (id) => document.getElementById(id);
+  const LOGIN_URL = SITE.origin + SITE.login.path;
+  const ARM_LEAD_MS = 45_000;     // arm the page's own countdown this early
+  const WAKE_LEAD_MS = 120_000;   // phone alarm brings the app forward this early
+  const LATE_MS = 30_000;         // never start more than this late
+
+  const S = {
+    booking: U.sanitizeBooking({}),
+    connected: false,     // port to the railway page is up
+    site: null,           // { page, trains, run }
+    panel: null,          // run panel mirror
+    pending: new Map(),
+    filter: "",
+    timeSync: null,
+    schedule: null,
+    status: null,         // phone permissions
+    screen: "home",
+    otpWasOpen: false,
+    awake: null,
+    arming: false,
+    armNavAt: 0,
+    attn: null
+  };
+
+  // ================================================================ utils
+  const rid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = text;
+    return n;
+  }
+  function svgIcon(id) {
+    const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const u = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    u.setAttribute("href", `#${id}`);
+    s.append(u);
+    return s;
+  }
+  function toast(text, kind = "") {
+    const t = $("toast");
+    t.textContent = text;
+    t.className = `toast ${kind}`;
+    t.hidden = !text;
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => { t.hidden = true; }, kind === "error" ? 9000 : 5000);
+  }
+  const fmtFare = (f) => `৳ ${Number(f).toLocaleString("en-US")}`;
+  const cleanName = (name) => String(name || "").replace(/\s*\(\s*\d+\s*\)\s*$/, "").trim();
+  function prettyDate(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+    if (!m) return "";
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+  }
+
+  // ========================================================== navigation
+  function showScreen(name) {
+    S.screen = name;
+    document.querySelectorAll(".screen").forEach((s) => { s.hidden = s.id !== `screen-${name}`; });
+    document.querySelectorAll("#tabbar button").forEach((b) => {
+      if (b.dataset.go === name) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+    });
+    window.scrollTo(0, 0);
+  }
+  window.__onBack = () => {
+    if (!$("signinSheet").hidden) { closeSignin(); return true; }
+    if (S.screen !== "home") { showScreen("home"); return true; }
+    return false;
+  };
+  const showSite = () => Native.call("showSite");
+
+  // ======================================================= railway page link
+  Native.on("port", (msg) => {
+    if (!msg || typeof msg !== "object") return;
+    if (msg.type === "hello") { S.connected = true; renderConn(); Stations.refreshFromSite().catch(() => {}); }
+    else if (msg.type === "state") { S.connected = true; S.site = msg.state; onSiteState(); }
+    else if (msg.type === "panel") { S.panel = msg.panel; renderLive(); }
+    else if (msg.type === "reply") {
+      const r = S.pending.get(msg.id);
+      if (r) { S.pending.delete(msg.id); r(msg.reply || { ok: false }); }
+    }
+  });
+  Native.on("siteNav", () => { S.connected = false; renderConn(); });
+  Native.on("attention", (m) => { S.attn = m; renderAttention(); });
+  Native.on("scheduleStarted", (m) => {
+    if (S.schedule && (!m || !m.scheduleId || m.scheduleId === S.schedule.id)) setSchedule({ ...S.schedule, state: "started", startedAt: Date.now() });
+    Native.call("cancelAlarm");
+    showScreen("live");
+  });
+  Native.on("cancelSchedule", () => { if (S.schedule) clearSchedule(false); });
+  Native.on("changed", (changes) => {
+    if (changes.booking && changes.booking.newValue) { S.booking = U.sanitizeBooking(changes.booking.newValue); writeForm(S.booking); }
+    if (changes.lastRun) renderLastRun(changes.lastRun.newValue || null);
+  });
+  Native.on("status", (st) => { S.status = st; renderPerms(); });
+  Native.on("resume", (d) => { if (d && d.status) { S.status = d.status; renderPerms(); } tick(); });
+  Native.on("wake", () => { showScreen("live"); tick(); });
+
+  /** Command over the live port; the reply comes back as a port message. */
+  function cmd(name, payload = {}, timeoutMs = 10000) {
+    return new Promise((resolve) => {
+      if (!S.connected) return resolve({ ok: false, note: "The railway page isn't ready yet." });
+      const id = rid();
+      S.pending.set(id, resolve);
+      Native.call("portPost", { cmd: name, id, ...payload });
+      setTimeout(() => { if (S.pending.delete(id)) resolve({ ok: false, timeout: true, note: "The railway page did not answer." }); }, timeoutMs);
+    });
+  }
+  const route = async (msg, timeoutMs = 25000) => (await Native.call("toSite", msg, timeoutMs)) || { ok: false, note: "No answer from the railway page." };
+  const pageNow = () => (S.connected && S.site ? S.site.page : null);
+
+  async function waitPage(pred, ms) {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      const p = pageNow();
+      if (p && pred(p)) return p;
+      await U.sleep(200);
+    }
+    return null;
+  }
+
+  function onSiteState() {
+    renderConn();
+    renderTrains();
+    renderLive();
+    tick();
+  }
+
+  // ============================================================ rendering
+  function renderConn() {
+    const page = pageNow();
+    const led = $("connLed"), title = $("connTitle"), text = $("connText");
+    if (!S.connected) {
+      led.className = "led warn"; title.textContent = "Loading the railway site…";
+      text.textContent = "The helper attaches by itself — nothing to switch on.";
+    } else {
+      led.className = page && page.signedIn === false ? "led bad" : "led ok";
+      title.textContent = page && page.signedIn === false ? "Railway site · not signed in" : "Railway site connected";
+      text.textContent = page
+        ? `${page.onResults ? "Train list open" : page.otpOpen ? "OTP window" : page.loginForm ? "Login page" : "Site page"} · ${page.signedIn === false ? "tap the person icon to sign in" : page.signedIn ? "signed in" : "sign-in not detected yet"}`
+        : "Connected.";
+    }
+    $("signDot").hidden = !(page && page.signedIn === false);
+  }
+
+  const bucketOf = (txt) => {
+    const key = U.classifyDepartureMinutes(U.parseClockToMinutes(String(txt || "").replace(/\s+/g, " ")));
+    return key === "midnight" || key === "early" ? "night" : key;
+  };
+
+  function duration(dep, arr) {
+    const a = U.parseClockToMinutes(String(dep || "").replace(/\s+/g, " "));
+    const b = U.parseClockToMinutes(String(arr || "").replace(/\s+/g, " "));
+    if (a === null || b === null) return "";
+    const mins = (b - a + 1440) % 1440;
+    return `${Math.floor(mins / 60)}h ${mins % 60}m${b < a ? " (+1 day)" : ""}`;
+  }
+
+  function renderDateStrip() {
+    const host = $("dateStrip");
+    host.replaceChildren();
+    for (let i = 0; i <= 10; i++) {
+      const iso = U.dhakaISODate(i);
+      const [, y, m, d] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+      const dt = new Date(Date.UTC(+y, +m - 1, +d));
+      const b = el("button", `day${iso === S.booking.date ? " on" : ""}`);
+      b.type = "button";
+      b.append(el("small", "", i === 0 ? "Today" : dt.toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" })),
+        el("b", "", dt.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })));
+      b.onclick = async () => { S.booking.date = iso; writeForm(S.booking); await saveNow(); search(); };
+      host.append(b);
+    }
+    const on = host.querySelector(".on");
+    if (on) on.scrollIntoView({ inline: "center", block: "nearest" });
+  }
+
+  function renderTrains() {
+    const host = $("trainList");
+    host.replaceChildren();
+    const page = pageNow();
+    const all = (S.site && S.site.trains) || [];
+    const q = page && page.query;
+    const b = S.booking;
+    const from = (q && q.from) || b.from, to = (q && q.to) || b.to;
+    $("routeTitle").textContent = from && to ? `${from} → ${to}` : "Trains";
+    $("routeMeta").textContent = [q && q.date ? q.date : prettyDate(b.date), `${b.seats} seat${b.seats > 1 ? "s" : ""}`, (q && q.cls) || b.class1]
+      .filter(Boolean).join("  •  ");
+
+    const empty = (title, body, label, fn) => {
+      const box = el("div", "empty-state");
+      box.append(el("strong", "", title), el("span", "", body));
+      if (label) { const btn = el("button", "btn ghost", label); btn.type = "button"; btn.onclick = fn; box.append(el("br"), btn); }
+      host.append(box);
+    };
+    if (!S.connected || !page) return empty("Loading the railway site…", "The train list appears here once the official page has loaded.", "Show railway page", showSite);
+    if (!page.onResults) return empty("No search yet", "Pick your route and date on Home, then tap “Search trains”.", "Go to Home", () => showScreen("home"));
+    if (page.signedIn === false && !all.length) return empty("Please sign in", "The railway site shows trains after you sign in.", "Sign in", openSignin);
+    if (!all.length) return empty("Waiting for trains…", "The railway page is still loading, or no train runs on this date.", "Show railway page", showSite);
+
+    const n = b.seats;
+    const running = !!(S.site.run && S.site.run.running);
+    const list = all.filter((t) => {
+      if (S.filter === "seats") return t.classes.some((c) => c.canBook && (c.seats === null || c.seats >= n));
+      if (S.filter) return bucketOf(t.depart) === S.filter;
+      return true;
+    });
+    if (!list.length) return empty("No matching trains", "Try another filter.", "Show all", () => setFilter(""));
+
+    for (const t of list) {
+      const card = el("article", "ticket");
+      const top = el("div", "t-top");
+      const head = el("div", "t-head");
+      const nm = el("div", "t-name", cleanName(t.name));
+      if (t.number) nm.append(el("span", "t-num", `(${t.number})`));
+      const fares = t.classes.map((c) => Number(c.fare)).filter((f) => f > 0);
+      head.append(nm, el("div", "t-fare", fares.length ? fmtFare(Math.min(...fares)) : ""));
+      const bookable = t.classes.filter((c) => c.canBook);
+      const most = bookable.reduce((m, c) => Math.max(m, c.seats === null ? 999 : c.seats), 0);
+      const sub = el("div", "t-sub");
+      sub.append(el("span", "", t.classes.map((c) => c.cls).join(" · ")),
+        el("span", `t-status ${most >= Math.max(10, n) ? "ok" : "low"}`, !bookable.length ? "Sold out" : most >= 10 ? "Available" : `${most} left`));
+      top.append(head, sub);
+
+      const bottom = el("div", "t-bottom");
+      const j = el("div", "journey");
+      const rail = el("div", "rail");
+      const mid = el("span"); mid.append(svgIcon("i-train")); rail.append(mid);
+      j.append(el("b", "", t.depart || "--:--"), rail, el("b", "", t.arrive || "--:--"));
+      const stations = el("div", "t-sub");
+      stations.append(el("span", "", from || ""), el("span", "", to || ""));
+      bottom.append(j, stations);
+      const dur = duration(t.depart, t.arrive);
+      if (dur) bottom.append(el("div", "dur", `Duration ${dur}`));
+
+      const classes = el("div", "classes");
+      for (const c of t.classes) {
+        const enough = c.canBook && (c.seats === null || c.seats >= n);
+        const row = el("div", `cls${enough ? " has" : ""}`);
+        const meta = el("div", "cls-meta");
+        if (c.fare) meta.append(`${fmtFare(c.fare)} · `);
+        meta.append(el("span", c.seats === 0 || !c.canBook ? "low" : c.seats !== null && c.seats < 10 ? "low" : "ok",
+          c.seats === null ? (c.canBook ? "Available" : "Not available") : c.seats === 0 ? "Sold out" : `${c.seats} seat${c.seats === 1 ? "" : "s"} left`));
+        const btn = el("button", `btn ${enough ? "primary" : "ghost"} sm`, enough ? (b.dryRun ? `Try ${n}` : `Book ${n}`) : c.canBook ? `Only ${c.seats}` : "Sold out");
+        btn.type = "button";
+        btn.disabled = !enough || running;
+        btn.onclick = () => bookOne(t, c);
+        row.append(el("div", "cls-name", c.cls), btn, meta);
+        classes.append(row);
+      }
+      bottom.append(classes);
+      card.append(top, el("div", "perf"), bottom);
+      host.append(card);
+    }
+  }
+
+  function setFilter(v) {
+    S.filter = v;
+    $("timeFilter").querySelectorAll("button").forEach((x) => x.setAttribute("aria-checked", String(x.dataset.value === v)));
+    renderTrains();
+  }
+
+  function renderLive() {
+    const p = S.panel || { step: "Idle", mode: "IDLE", log: [] };
+    const page = pageNow();
+    const run = (S.site && S.site.run) || {};
+    const running = !!run.running;
+
+    const mode = $("liveMode");
+    mode.textContent = p.mode === "DRY-RUN" ? "PRACTICE" : p.mode;
+    mode.className = "mode" + (p.mode === "LIVE" ? " live" : p.mode === "DRY-RUN" ? " dry" : "");
+    $("liveStep").textContent = p.step;
+    $("liveTimer").hidden = !p.timer;
+    if (p.timer) { $("liveTimerLabel").textContent = titleCase(p.timer.label); $("liveTimerVal").textContent = p.timer.value; }
+    $("livePrimary").hidden = !p.primary;
+    if (p.primary) $("livePrimary").textContent = p.primary;
+    $("liveStop").disabled = !running && !run.armed && !(S.schedule && ["pending", "armed"].includes(S.schedule.state));
+    const b = S.booking;
+    $("liveRoute").textContent = b.from && b.to ? `${b.from} → ${b.to} · ${prettyDate(b.date)}` : "";
+    $("liveDot").hidden = !(running || p.primary || (page && page.otpOpen));
+
+    const busy = !!(running || run.armed);
+    if (busy && !S.wasBusy) { S.attn = null; renderAttention(); }
+    S.wasBusy = busy;
+    const otp = !!(page && page.otpOpen);
+    if (!otp && S.otpWasOpen && S.attn && /otp/i.test(S.attn.title || "")) { S.attn = null; renderAttention(); }
+    $("otpCard").hidden = !otp;
+    if (otp) $("otpTimer").textContent = p.timer ? `${titleCase(p.timer.label)} · ${p.timer.value}` : "Payment timer running";
+    if (otp && !S.otpWasOpen) {
+      // Hand-over moment: take the user straight to the code box.
+      showScreen("live");
+      showSite();
+      cmd("FOCUS_OTP");
+      Native.call("notify", { title: "Enter your OTP", message: "Seats are held. Type the code on the railway page." });
+    }
+    S.otpWasOpen = otp;
+
+    const log = $("liveLog");
+    const lines = p.log || [];
+    if (lines.length) {
+      const last = lines[lines.length - 1];
+      const key = `${lines.length}:${last.t}:${last.text}`;
+      if (log.dataset.key !== key) {
+        log.dataset.key = key;
+        log.replaceChildren(...lines.slice().reverse().map((l) => {
+          const li = el("li", l.level);
+          li.append(el("span", "t", l.t), el("span", "i", { ok: "✓", warn: "!", error: "×" }[l.level] || "•"), el("span", "", l.text));
+          return li;
+        }));
+      }
+    }
+    Native.call("siteStatus", { text: `${p.mode === "IDLE" ? "Helper attached" : p.mode === "DRY-RUN" ? "Practice" : "Live"} · ${p.step}${p.timer ? ` · ${p.timer.value}` : ""}` });
+    if (S.lastRunning !== running) { S.lastRunning = running; renderTrains(); }
+    updateAwake();
+  }
+
+  const titleCase = (s) => String(s || "").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+
+  function renderAttention() {
+    const a = S.attn;
+    $("attnCard").hidden = !a;
+    if (!a) return;
+    const title = String(a.title || "").replace(/^BD Rail:?\s*/i, "") || "Your turn";
+    $("attnTitle").textContent = title.charAt(0).toUpperCase() + title.slice(1);
+    $("attnText").textContent = a.message || "";
+    if (S.screen !== "live") toast(`${$("attnTitle").textContent} — ${a.message || ""}`, "");
+  }
+
+  function renderLastRun(r) {
+    $("lastRunSec").hidden = !r;
+    const host = $("lastRunCard");
+    host.replaceChildren();
+    if (!r) return;
+    const stage = { "seats-selected": "Seats selected", otp: "At the OTP step", "handed-over": "Handed over for payment" }[r.stage] || r.stage;
+    const card = el("article", "ticket");
+    card.style.margin = "0 16px 14px";
+    const top = el("div", "t-top");
+    top.append(el("div", "small muted", `${stage} · ${r.train || ""}`.trim()),
+      el("div", "pass-route", `${r.from || "?"} → ${r.to || "?"}`),
+      el("div", "small muted", prettyDate(r.date)));
+    const bottom = el("div", "t-bottom");
+    const kv = el("div", "kv");
+    const cell = (k, v, right) => { const d = el("div", right ? "r" : ""); d.append(el("small", "", k)); if (v instanceof Node) d.append(v); else d.append(el("b", "", v || "—")); return d; };
+    const chips = el("div", "seat-chips");
+    (r.seats || []).forEach((s) => chips.append(el("span", "seat-chip", s)));
+    kv.append(cell("Class", r.cls), cell("Coach", r.coach, true), cell("Seats", (r.seats || []).length ? chips : "—"),
+      cell("Service charge", r.surcharge ? `${r.surcharge} accepted` : "None", true));
+    bottom.append(kv, el("div", "perf"), el("p", "pass-foot",
+      `${new Date(r.at).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", hour12: true })} · Summary from the helper — your e-ticket comes from the railway site.`));
+    card.append(top, el("div", "perf"), bottom);
+    host.append(card);
+  }
+
+  function renderSchedule() {
+    const s = S.schedule;
+    const on = s && ["pending", "armed", "interrupted"].includes(s.state);
+    $("scheduleBanner").hidden = !on;
+    if (!on) return;
+    if (s.state === "interrupted") {
+      $("scheduleText").textContent = "Scheduled start didn’t run";
+      $("scheduleSub").textContent = s.error || "";
+      $("cancelScheduleBtn").textContent = "Dismiss";
+    } else {
+      $("scheduleText").textContent = `Starts ${U.fmtClockDhaka12(s.targetDhakaMs, false)} · ${s.booking.dryRun ? "practice" : "live"}`;
+      $("scheduleSub").textContent = `${s.booking.from} → ${s.booking.to} · ${prettyDate(s.booking.date)} · ${s.booking.class1} · ${s.state === "armed" ? "counting down on the railway page" : `in ${U.fmtDuration(s.startAt - Date.now())}`}`;
+      $("cancelScheduleBtn").textContent = "Cancel";
+    }
+  }
+
+  function renderSync() {
+    const t = S.timeSync;
+    if (!t) return;
+    const off = Math.abs(t.offsetMs) < 100 ? "matches" : `is ${(Math.abs(t.offsetMs) / 1000).toFixed(2)} s ${t.offsetMs > 0 ? "behind" : "ahead"}`;
+    const line = `Using ${t.source}: your phone ${off} (±${t.uncertaintyMs} ms).`;
+    $("syncStatus").textContent = line;
+    const parts = [line];
+    if (t.railway) parts.push(`Railway server: ${signed(t.railway.offsetMs)} ±${t.railway.uncertaintyMs} ms.`);
+    if (t.ntp) parts.push(`Internet time: ${signed(t.ntp.offsetMs)} ±${t.ntp.uncertaintyMs} ms.`);
+    $("syncDetail").textContent = parts.join(" ");
+  }
+  const signed = (ms) => `${ms >= 0 ? "+" : "−"}${(Math.abs(ms) / 1000).toFixed(3)} s`;
+
+  function renderPerms() {
+    const st = S.status;
+    if (!st) { $("permNotif").textContent = "Only available in the Android app."; $("permAlarm").textContent = ""; return; }
+    $("permNotif").textContent = st.notifications ? "On — you’ll be alerted when the booking needs you." : "Off — you won’t hear when it’s your turn.";
+    $("permNotifBtn").hidden = !!st.notifications;
+    $("permAlarm").textContent = st.exactAlarms ? "On — the phone wakes on time for a scheduled start." : "Off — a scheduled start may be late. Tap Allow.";
+    $("permAlarmBtn").hidden = !!st.exactAlarms;
+  }
+
+  function updateAwake() {
+    const run = (S.site && S.site.run) || {};
+    const on = !!(run.running || run.armed || (S.schedule && ["pending", "armed"].includes(S.schedule.state)));
+    if (on !== S.awake) { S.awake = on; Native.call("keepAwake", { on }); }
+  }
+
+  // ============================================================ settings form
+  const fields = () => document.querySelectorAll("[data-key]");
+  function setSeg(seg, value) {
+    seg.querySelectorAll("button[data-value]").forEach((b) => {
+      b.setAttribute("role", "radio");
+      b.setAttribute("aria-checked", String(b.dataset.value === String(value)));
+    });
+  }
+  function writeForm(b) {
+    for (const f of fields()) {
+      if (f === document.activeElement) continue;
+      const k = f.dataset.key, v = b[k];
+      if (f.classList.contains("seg")) setSeg(f, v);
+      else if (f.type === "checkbox") f.checked = !!v;
+      else if (k === "startTime") f.value = U.formatPickerTime(v);
+      else f.value = v ?? "";
+    }
+    $("seatsVal").textContent = b.seats;
+    $("dateText").textContent = b.date ? prettyDate(b.date) : "Pick a date";
+    $("dryLabel").textContent = b.dryRun ? "Dry-run on" : "Live booking";
+    document.querySelectorAll(".chip[data-days]").forEach((c) => c.classList.toggle("on", U.dhakaISODate(+c.dataset.days) === b.date));
+  }
+  function readForm() {
+    const raw = { ...S.booking };
+    for (const f of fields()) {
+      const k = f.dataset.key;
+      if (f.classList.contains("seg")) { const on = f.querySelector('[aria-checked="true"]'); if (on) raw[k] = on.dataset.value; }
+      else if (f.type === "checkbox") raw[k] = f.checked;
+      else raw[k] = f.value;
+    }
+    return U.sanitizeBooking(raw);
+  }
+  /** The same setting can appear twice (e.g. Dry-run on Home and in Settings). */
+  function syncTwins(src) {
+    for (const f of fields()) {
+      if (f === src || f.dataset.key !== src.dataset.key) continue;
+      if (f.type === "checkbox") f.checked = src.checked; else if (!f.classList.contains("seg")) f.value = src.value;
+    }
+  }
+  let saveTimer = null;
+  const scheduleSave = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 300); };
+  async function saveNow() {
+    clearTimeout(saveTimer);
+    S.booking = readForm();
+    await Native.storage.set({ booking: S.booking, settingsVersion: 2 });
+    writeForm(S.booking);
+    renderTrains();
+  }
+
+  function fillClassSelects() {
+    for (const [id, first] of [["class1", "Choose class"], ["class2", "None"]]) {
+      const sel = $(id);
+      sel.replaceChildren(new Option(first, ""));
+      for (const c of SITE.classes) sel.append(new Option(id === "class1" ? c.label : `${c.label} (${c.value})`, c.value));
+    }
+  }
+
+  function requireFields(b, keys) {
+    const names = { from: "From", to: "To", date: "Date", class1: "Class" };
+    document.querySelectorAll(".invalid").forEach((x) => x.classList.remove("invalid"));
+    const missing = keys.filter((k) => !b[k]);
+    missing.forEach((k) => { const f = $(k); if (f) (f.closest(".box-field, .route-field") || f).classList.add("invalid"); });
+    if (missing.length) { showScreen("home"); toast(`Please fill in: ${missing.map((k) => names[k]).join(", ")}.`, "error"); return false; }
+    if (U.norm(b.from) === U.norm(b.to)) { showScreen("home"); toast("From and To are the same station.", "error"); return false; }
+    return true;
+  }
+
+  // ============================================================== actions
+  async function search(e) {
+    if (e) e.preventDefault();
+    await saveNow();
+    const b = S.booking;
+    if (!requireFields(b, ["from", "to", "date", "class1"])) return;
+    S.connected = false;
+    await Native.call("navigate", { url: U.searchUrl(b) });
+    showScreen("trains");
+    renderDateStrip();
+    renderTrains();
+  }
+
+  async function bookOne(train, cls) {
+    await saveNow();
+    if (S.site && S.site.run && S.site.run.running) return toast("A booking is already running.", "error");
+    const reply = await cmd("BOOK", { booking: S.booking, train: train.number || train.name, cls: cls.cls });
+    if (!reply.ok) return toast(reply.note || "Could not start.", "error");
+    S.attn = null; renderAttention();
+    showScreen("live");
+    toast(S.booking.dryRun ? "Practice run — I’ll stop before CONTINUE PURCHASE." : "Booking — I’ll ask once, then take you to the OTP.", "ok");
+  }
+
+  async function autoBook() {
+    await saveNow();
+    if (!S.booking.class1) return toast("Choose a class first.", "error");
+    const reply = await cmd("START", { booking: S.booking });
+    if (!reply.ok) return toast(reply.note || "Could not start.", "error");
+    S.attn = null; renderAttention();
+    showScreen("live");
+  }
+
+  async function stopAll() {
+    if (S.schedule && ["pending", "armed"].includes(S.schedule.state)) await clearSchedule(true);
+    await cmd("STOP");
+  }
+
+  // ---- sign in: fills the official login form in the railway page ----
+  function signinStatus(text, kind = "") { const st = $("signinStatus"); st.textContent = text; st.className = `status ${kind}`; }
+  async function openSignin() {
+    const data = await Native.storage.get("rememberedUser");
+    $("loginUser").value = data.rememberedUser || "";
+    $("rememberUser").checked = !!data.rememberedUser;
+    $("loginPass").value = "";
+    $("loginPass").type = "password";
+    $("pwToggle").textContent = "Show";
+    signinStatus("");
+    $("signinSheet").hidden = false;
+    ($("loginUser").value ? $("loginPass") : $("loginUser")).focus();
+  }
+  function closeSignin() { $("loginPass").value = ""; $("signinSheet").hidden = true; }
+
+  async function submitSignin(e) {
+    e.preventDefault();
+    const user = $("loginUser").value.trim().replace(/[\s-]/g, "");
+    let pass = $("loginPass").value;
+    if (!user || !pass) return signinStatus("Enter your mobile number and password.", "error");
+    if (/^\d+$/.test(user) && !/^(?:\+?88)?01\d{9}$/.test(user)) return signinStatus("That doesn’t look like a Bangladeshi mobile number (01XXXXXXXXX).", "error");
+    if ($("rememberUser").checked) await Native.storage.set({ rememberedUser: user });
+    else await Native.storage.remove("rememberedUser");
+
+    const btn = $("signinSubmit");
+    btn.disabled = true;
+    try {
+      const wasOnResults = !!(pageNow() && pageNow().onResults);
+      if (!(pageNow() && pageNow().loginForm)) {
+        signinStatus("Opening the railway login page…");
+        S.connected = false;
+        await Native.call("navigate", { url: LOGIN_URL });
+      }
+      const page = await waitPage((p) => p.loginForm || p.signedIn === true || !p.path.toLowerCase().includes("/login"), 20000);
+      if (!page) return signinStatus("The login page didn’t load. Check your connection and try again.", "error");
+      if (!page.loginForm) {
+        pass = ""; $("loginPass").value = "";
+        signinStatus("You’re already signed in. ✓", "ok");
+        setTimeout(closeSignin, 900);
+        return;
+      }
+      signinStatus("Signing in…");
+      const replyP = cmd("LOGIN", { username: user, password: pass }, 20000);
+      pass = ""; $("loginPass").value = ""; // the app keeps no copy
+      const navigated = waitPage((p) => !p.loginForm && !p.path.toLowerCase().includes("/login"), 20000).then((p) => p && { ok: true });
+      const reply = await Promise.race([replyP.then((r) => (r.timeout ? navigated : r)), navigated])
+        || { ok: false, state: "needs-user", note: "No answer from the site yet — check the railway page." };
+      if (reply.ok) {
+        signinStatus("Signed in. ✓", "ok");
+        toast("Signed in to Bangladesh Railway.", "ok");
+        setTimeout(closeSignin, 900);
+        const b = S.booking;
+        if (wasOnResults && b.from && b.to && b.date && b.class1) Native.call("navigate", { url: U.searchUrl(b) });
+      } else if (reply.state === "needs-user") {
+        signinStatus(reply.note, "warn");
+        setTimeout(() => { closeSignin(); showSite(); }, 1600);
+      } else {
+        signinStatus(reply.note || "Sign-in failed.", "error");
+        $("loginPass").focus();
+      }
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // ---- clock sync ----
+  async function doSync(quiet) {
+    $("syncBtn").disabled = true;
+    $("syncDetail").textContent = "Syncing with the railway server and internet time…";
+    try {
+      const r = await Native.call("timeSync", null, 40000);
+      let pick = null;
+      if (r && r.railway && r.railway.uncertaintyMs <= 300) pick = { offsetMs: r.railway.offsetMs, uncertaintyMs: r.railway.uncertaintyMs, source: "the railway server clock" };
+      else if (r && r.ntp) pick = { offsetMs: r.ntp.offsetMs, uncertaintyMs: r.ntp.uncertaintyMs, source: `internet time (${r.ntp.host})` };
+      else if (r && r.railway) pick = { offsetMs: r.railway.offsetMs, uncertaintyMs: r.railway.uncertaintyMs, source: "the railway server clock" };
+      if (!pick) {
+        $("syncDetail").textContent = "Sync failed — the phone clock will be used.";
+        if (!quiet) toast(`Clock sync failed${r && r.errors && r.errors.length ? `: ${r.errors.join("; ")}` : "."}`, "error");
+        return null;
+      }
+      S.timeSync = { ...pick, ntp: r.ntp || null, railway: r.railway || null, syncedAt: Date.now() };
+      await Native.storage.set({ timeSync: S.timeSync });
+      renderSync();
+      if (!quiet) toast(`Clock synced with ${pick.source}.`, "ok");
+      return S.timeSync;
+    } finally {
+      $("syncBtn").disabled = false;
+    }
+  }
+
+  // ---- scheduled auto-book ----
+  async function setSchedule(s) {
+    S.schedule = s;
+    await Native.storage.set({ schedule: s });
+    renderSchedule(); renderLive(); updateAwake();
+  }
+  async function clearSchedule(disarmPage) {
+    const s = S.schedule;
+    if (disarmPage && s && s.state === "armed") await route({ type: "DISARM", scheduleId: s.id }, 5000);
+    S.schedule = null;
+    await Native.storage.remove("schedule");
+    await Native.call("cancelAlarm");
+    renderSchedule(); renderLive(); updateAwake();
+  }
+  async function interruptSchedule(why) {
+    await setSchedule({ ...S.schedule, state: "interrupted", error: why });
+    await Native.call("cancelAlarm");
+    Native.call("notify", { title: "Scheduled auto-book didn’t start", message: why });
+  }
+
+  async function scheduleAuto() {
+    await saveNow();
+    const b = S.booking;
+    if (!requireFields(b, ["from", "to", "date", "class1"])) return;
+    const t = U.parsePickerTime($("startTime").value);
+    if (!t) { $("startTime").closest(".box-field").classList.add("invalid"); return toast("Enter a start time like 08:00:00 AM.", "error"); }
+    $("scheduleBtn").disabled = true;
+    try {
+      toast("Syncing the clock…");
+      const sync = await doSync(true);
+      const offsetMs = sync ? sync.offsetMs : 0;
+      const targetDhakaMs = U.nextDhakaTime(t, Date.now() + offsetMs);
+      const startAt = targetDhakaMs - offsetMs;
+      if (startAt - Date.now() < 5000) return toast("Pick a start time at least a few seconds away.", "error");
+      await setSchedule({
+        id: rid(), state: "pending", createdAt: Date.now(),
+        booking: { ...b, startMode: "scheduled" }, startAt, targetDhakaMs, offsetMs,
+        clock: sync ? sync.source : "the phone clock"
+      });
+      if (startAt - Date.now() > WAKE_LEAD_MS + 5000) {
+        const alarm = await Native.call("setAlarm", { at: startAt - WAKE_LEAD_MS });
+        if (alarm && alarm.exact === false) toast("Scheduled, but exact alarms are off — allow them in Settings so the phone wakes on time.", "error");
+      }
+      // Open the train list now so it's ready (and you can check you're signed in).
+      const page = pageNow();
+      if (!(page && page.onResults)) { S.connected = false; await Native.call("navigate", { url: U.searchUrl(b) }); }
+      toast(`Auto-book set for ${U.fmtClockDhaka12(targetDhakaMs, false)} Dhaka (in ${U.fmtDuration(startAt - Date.now())}).`, "ok");
+    } finally {
+      $("scheduleBtn").disabled = false;
+    }
+  }
+
+  async function arm() {
+    if (S.arming || !S.schedule) return;
+    S.arming = true;
+    try {
+      const s = S.schedule;
+      const page = pageNow();
+      if (!page || !page.onResults) {
+        if (Date.now() - S.armNavAt > 15000) {
+          S.armNavAt = Date.now();
+          S.connected = false;
+          await Native.call("navigate", { url: U.searchUrl(s.booking) });
+        }
+        return; // try again on the next tick, once the train list is up
+      }
+      const r = await route({ type: "ARM", scheduleId: s.id, booking: s.booking, startAt: s.startAt, offsetMs: s.offsetMs }, 8000);
+      if (r && r.ok) {
+        await setSchedule({ ...s, state: "armed", armedAt: Date.now() });
+        showScreen("live");
+      } else if (Date.now() > s.startAt) {
+        await interruptSchedule(`The railway page refused to start: ${(r && r.note) || "no answer"}.`);
+      }
+    } finally {
+      S.arming = false;
+    }
+  }
+
+  function tick() {
+    const s = S.schedule;
+    renderSchedule();
+    if (!s) return;
+    const now = Date.now();
+    const run = (S.site && S.site.run) || {};
+    if (s.state === "pending") {
+      if (now > s.startAt + LATE_MS) { interruptSchedule("The start time passed while the phone was asleep or the app was closed."); return; }
+      if (now >= s.startAt - ARM_LEAD_MS) arm();
+    } else if (s.state === "armed") {
+      if (S.connected && !run.armed && !run.running && now - (s.armedAt || 0) > 4000) {
+        if (now < s.startAt - 1500) setSchedule({ ...s, state: "pending" }).then(arm); // the page reloaded: arm it again
+        else if (now > s.startAt + LATE_MS) setSchedule({ ...s, state: "started" });
+      }
+    }
+  }
+
+  // ---- passengers ----
+  const PAX_KEY = "passengerProfiles";
+  const PAX_FIELDS = [
+    { key: "name", label: "Full name", type: "text", wide: true, placeholder: "As on your ID" },
+    { key: "passengerType", label: "Type", options: [["adult", "Adult"], ["child", "Child"]] },
+    { key: "gender", label: "Gender", options: [["", "—"], ["Male", "Male"], ["Female", "Female"], ["Other", "Other"]] },
+    { key: "age", label: "Age", type: "number" },
+    { key: "mobile", label: "Mobile (optional)", type: "tel", placeholder: "01XXXXXXXXX" },
+    { key: "idType", label: "ID type", options: [["", "—"], ["NID", "NID"], ["Birth Registration", "Birth Registration"], ["Passport", "Passport"]] },
+    { key: "idNumber", label: "ID number", type: "text" }
+  ];
+  const pax = { count: 1, list: [] };
+  const paxStatus = (t) => { $("paxStatus").textContent = t; };
+  function paxRead() {
+    document.querySelectorAll("[data-pax]").forEach((f) => {
+      const [i, k] = f.dataset.pax.split(":");
+      pax.list[i] = pax.list[i] || {};
+      pax.list[i][k] = f.value.trim();
+    });
+  }
+  function paxRender() {
+    const host = $("paxCards");
+    host.replaceChildren();
+    for (let i = 0; i < pax.count; i++) {
+      const p = pax.list[i] || {};
+      const card = el("section", "card pax");
+      card.append(el("h3", "", `Passenger ${i + 1}`));
+      const grid = el("div", "grid2");
+      for (const f of PAX_FIELDS) {
+        const wrap = el("label", "field", f.label);
+        if (f.wide) wrap.style.gridColumn = "1 / -1";
+        let input;
+        if (f.options) { input = el("select"); for (const [v, t] of f.options) input.append(new Option(t, v)); }
+        else { input = el("input"); input.type = f.type; input.autocomplete = "off"; if (f.placeholder) input.placeholder = f.placeholder; if (f.type === "number") { input.min = 1; input.max = 120; input.inputMode = "numeric"; } }
+        input.dataset.pax = `${i}:${f.key}`;
+        input.value = p[f.key] ?? (f.key === "passengerType" ? "adult" : "");
+        input.addEventListener("change", paxSave);
+        wrap.append(input);
+        grid.append(wrap);
+      }
+      card.append(grid);
+      host.append(card);
+    }
+    setSeg($("paxCount"), pax.count);
+  }
+  function paxValidate(list) {
+    for (const [i, p] of list.entries()) {
+      if (p.age && (!/^\d{1,3}$/.test(p.age) || +p.age < 1 || +p.age > 120)) return `Passenger ${i + 1}: age must be 1–120.`;
+      if (p.mobile && !/^\+?\d{10,14}$/.test(p.mobile.replace(/[\s-]/g, ""))) return `Passenger ${i + 1}: mobile number looks wrong.`;
+    }
+    return null;
+  }
+  async function paxSave() {
+    paxRead();
+    const list = pax.list.slice(0, pax.count);
+    const err = paxValidate(list);
+    if (err) { paxStatus(err); return false; }
+    await Native.storage.set({ [PAX_KEY]: list });
+    paxStatus("Saved on this phone.");
+    return true;
+  }
+  async function paxFill() {
+    if (!(await paxSave())) return;
+    const list = pax.list.slice(0, pax.count);
+    if (list.some((p) => !p.name)) return paxStatus("Enter a full name for every passenger.");
+    const reply = await cmd("PASSENGERS", { profiles: list });
+    paxStatus(reply.note || "No passenger fields found — open the passenger-details page first.");
+    if (reply.ok) showSite();
+  }
+  async function paxInit() {
+    const data = await Native.storage.get(PAX_KEY);
+    pax.list = Array.isArray(data[PAX_KEY]) ? data[PAX_KEY].slice(0, 4).map((p) => (p && typeof p === "object" ? p : {})) : [];
+    pax.count = Math.max(1, Math.min(4, pax.list.length || 1));
+    paxRender();
+    $("paxCount").addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-value]");
+      if (!b) return;
+      paxRead();
+      pax.count = Number(b.dataset.value);
+      paxRender();
+      paxSave();
+    });
+    $("paxFillBtn").addEventListener("click", paxFill);
+    $("paxClearBtn").addEventListener("click", async () => {
+      await Native.storage.remove(PAX_KEY);
+      pax.list = []; pax.count = 1; paxRender();
+      paxStatus("Saved passengers deleted.");
+    });
+  }
+
+  // ================================================================ init
+  function greet() {
+    const h = new Date(Date.now() + U.DHAKA_OFFSET_MS).getUTCHours();
+    $("helloLine").textContent = h < 12 ? "Good morning 👋" : h < 17 ? "Good afternoon 👋" : "Good evening 👋";
+  }
+
+  function startClock() {
+    setInterval(() => {
+      const off = S.timeSync ? S.timeSync.offsetMs : 0;
+      $("clockPill").textContent = U.fmtClockDhaka12(Date.now() + off, false);
+    }, 250);
+    setInterval(tick, 500);
+  }
+
+  async function init() {
+    fillClassSelects();
+    greet();
+
+    document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => {
+      showScreen(b.dataset.go);
+      if (b.dataset.go === "trains") { renderDateStrip(); renderTrains(); }
+    }));
+
+    for (const f of fields()) {
+      if (f.classList.contains("seg")) {
+        f.addEventListener("click", (e) => { const b = e.target.closest("button[data-value]"); if (b) { setSeg(f, b.dataset.value); saveNow(); } });
+      } else {
+        f.addEventListener(f.type === "checkbox" || f.tagName === "SELECT" || f.type === "date" ? "change" : "input", () => { syncTwins(f); scheduleSave(); });
+      }
+    }
+    $("startTime").addEventListener("blur", () => {
+      const t = U.parsePickerTime($("startTime").value);
+      $("startTime").closest(".box-field").classList.toggle("invalid", !t && !!$("startTime").value);
+      if (t) { $("startTime").value = U.formatPickerTime(t); saveNow(); }
+    });
+    document.querySelectorAll(".stepper button").forEach((b) => b.addEventListener("click", () => {
+      S.booking.seats = U.clamp(S.booking.seats + Number(b.dataset.step), 1, 4);
+      saveNow();
+    }));
+    document.querySelectorAll(".chip[data-days]").forEach((c) => c.addEventListener("click", () => {
+      $("date").value = U.dhakaISODate(+c.dataset.days);
+      saveNow();
+    }));
+    $("date").min = U.dhakaISODate(0);
+    $("date").max = U.dhakaISODate(30);
+    $("swapBtn").addEventListener("click", () => { [$("from").value, $("to").value] = [$("to").value, $("from").value]; saveNow(); });
+    $("searchForm").addEventListener("submit", search);
+
+    $("timeFilter").addEventListener("click", (e) => { const b = e.target.closest("button[data-value]"); if (b) setFilter(b.dataset.value); });
+    $("refreshBtn").addEventListener("click", () => { S.connected = false; Native.call("reloadSite"); renderTrains(); });
+    $("autoBtn").addEventListener("click", autoBook);
+
+    $("livePrimary").addEventListener("click", async () => {
+      $("livePrimary").hidden = true;
+      const r = await cmd("PRIMARY");
+      if (!r.ok) toast("That step is no longer waiting.", "error");
+    });
+    $("liveStop").addEventListener("click", stopAll);
+    $("liveShowSite").addEventListener("click", showSite);
+    $("liveSiteBtn").addEventListener("click", showSite);
+    $("goOtpBtn").addEventListener("click", async () => { await showSite(); cmd("FOCUS_OTP"); });
+    $("printBtn").addEventListener("click", () => Native.call("printSite"));
+    $("attnSiteBtn").addEventListener("click", showSite);
+    $("attnDismiss").addEventListener("click", () => { S.attn = null; renderAttention(); });
+    $("openSiteBtn").addEventListener("click", showSite);
+
+    $("signinBtn").addEventListener("click", openSignin);
+    $("signinForm").addEventListener("submit", submitSignin);
+    $("signinCancel").addEventListener("click", closeSignin);
+    $("signinSheet").addEventListener("click", (e) => { if (e.target === $("signinSheet")) closeSignin(); });
+    $("signinSiteBtn").addEventListener("click", async () => { closeSignin(); S.connected = false; await Native.call("navigate", { url: LOGIN_URL }); showSite(); });
+    $("pwToggle").addEventListener("click", () => {
+      const show = $("loginPass").type === "password";
+      $("loginPass").type = show ? "text" : "password";
+      $("pwToggle").textContent = show ? "Hide" : "Show";
+    });
+
+    $("scheduleBtn").addEventListener("click", scheduleAuto);
+    $("cancelScheduleBtn").addEventListener("click", async () => {
+      const was = S.schedule && S.schedule.state;
+      await clearSchedule(true);
+      if (was !== "interrupted") toast("Scheduled auto-book cancelled.", "ok");
+    });
+    $("syncBtn").addEventListener("click", () => doSync(false));
+    $("permNotifBtn").addEventListener("click", () => Native.call("requestNotifications"));
+    $("permAlarmBtn").addEventListener("click", () => Native.call("openAlarmSettings"));
+    $("batteryBtn").addEventListener("click", () => Native.call("openBatterySettings"));
+    $("signOutBtn").addEventListener("click", async () => { S.connected = false; await Native.call("signOutSite"); toast("Signed out of the railway site.", "ok"); });
+    $("clearLastBtn").addEventListener("click", async () => { await Native.storage.remove("lastRun"); renderLastRun(null); toast("Last booking record cleared.", "ok"); });
+
+    Stations.bind($("from"), $("fromList"), () => saveNow());
+    Stations.bind($("to"), $("toList"), () => saveNow());
+    Stations.init().catch(() => {});
+
+    const hello = await Native.call("hello");
+    if (hello) {
+      $("versionLine").textContent = `BD Rail Helper v${hello.version} · Android`;
+      S.status = hello.status;
+    }
+    renderPerms();
+
+    const data = await Native.storage.get(["booking", "lastRun", "timeSync", "schedule"]);
+    S.booking = U.sanitizeBooking(data.booking || {});
+    if (!S.booking.date || S.booking.date < U.dhakaISODate(0)) S.booking.date = U.dhakaISODate(0);
+    writeForm(S.booking);
+    renderLastRun(data.lastRun || null);
+    S.timeSync = data.timeSync || null;
+    renderSync();
+    S.schedule = data.schedule || null;
+    if (S.schedule && S.schedule.state === "armed") S.schedule.state = "pending"; // the page's countdown didn't survive an app restart
+    if (S.schedule && S.schedule.state === "started") S.schedule = null;
+
+    await paxInit();
+    renderConn(); renderTrains(); renderLive(); renderSchedule();
+    startClock();
+    tick();
+    if (hello && hello.woke) showScreen("live");
+  }
+
+  document.addEventListener("DOMContentLoaded", () => { init().catch((e) => { console.error(e); toast(String(e.message || e), "error"); }); });
+})();
