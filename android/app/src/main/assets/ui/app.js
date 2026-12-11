@@ -203,14 +203,18 @@
     const q = page && page.query;
     const b = S.booking;
     const from = (q && q.from) || b.from, to = (q && q.to) || b.to;
-    $("routeTitle").textContent = from && to ? `${from} → ${to}` : "Trains";
-    $("routeMeta").textContent = [q && q.date ? q.date : prettyDate(b.date), `${b.seats} seat${b.seats > 1 ? "s" : ""}`, (q && q.cls) || b.class1]
-      .filter(Boolean).join("  •  ");
+    const code = (name) => (name ? String(name).replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase() : "—");
+    $("codeFrom").textContent = code(from); $("nameFrom").textContent = from || "Departure";
+    $("codeTo").textContent = code(to); $("nameTo").textContent = to || "Arrival";
+    $("routeTitle").textContent = prettyDate(b.date) || "Pick a date";
+    const count = page && page.onResults ? all.length : 0;
+    $("routeMeta").textContent = [count ? `${count} train${count > 1 ? "s" : ""}` : "", `${b.seats} seat${b.seats > 1 ? "s" : ""}`, (q && q.cls) || b.class1]
+      .filter(Boolean).join(" · ");
 
     const empty = (title, body, label, fn) => {
       const box = el("div", "empty-state");
       box.append(el("strong", "", title), el("span", "", body));
-      if (label) { const btn = el("button", "btn ghost", label); btn.type = "button"; btn.onclick = fn; box.append(el("br"), btn); }
+      if (label) { const btn = el("button", "btn soft", label); btn.type = "button"; btn.onclick = fn; box.append(el("br"), btn); }
       host.append(box);
     };
     if (!S.connected || !page) return empty("Loading the railway site…", "The train list appears here once the official page has loaded.", "Show railway page", showSite);
@@ -242,16 +246,13 @@
         el("span", `t-status ${most >= Math.max(10, n) ? "ok" : "low"}`, !bookable.length ? "Sold out" : most >= 10 ? "Available" : `${most} left`));
       top.append(head, sub);
 
-      const bottom = el("div", "t-bottom");
-      const j = el("div", "journey");
-      const rail = el("div", "rail");
-      const mid = el("span"); mid.append(svgIcon("i-train")); rail.append(mid);
-      j.append(el("b", "", t.depart || "--:--"), rail, el("b", "", t.arrive || "--:--"));
-      const stations = el("div", "t-sub");
-      stations.append(el("span", "", from || ""), el("span", "", to || ""));
-      bottom.append(j, stations);
+      const times = el("div", "times");
+      const dep = el("div"); dep.append(el("small", "", "Depart"), el("b", "", t.depart || "--:--"));
+      const arr = el("div", "r"); arr.append(el("small", "", "Arrive"), el("b", "", t.arrive || "--:--"));
       const dur = duration(t.depart, t.arrive);
-      if (dur) bottom.append(el("div", "dur", `Duration ${dur}`));
+      times.append(dep, el("span", "dur-pill", dur || (from && to ? `${code(from)} → ${code(to)}` : "Train")), arr);
+      top.append(el("div", "perf-gap"), times);
+      const bottom = el("div", "t-bottom");
 
       const classes = el("div", "classes");
       for (const c of t.classes) {
@@ -288,7 +289,7 @@
 
     const mode = $("liveMode");
     mode.textContent = p.mode === "DRY-RUN" ? "PRACTICE" : p.mode;
-    mode.className = "mode" + (p.mode === "LIVE" ? " live" : p.mode === "DRY-RUN" ? " dry" : "");
+    mode.className = "tag";
     $("liveStep").textContent = p.step;
     $("liveTimer").hidden = !p.timer;
     if (p.timer) { $("liveTimerLabel").textContent = titleCase(p.timer.label); $("liveTimerVal").textContent = p.timer.value; }
@@ -296,7 +297,8 @@
     if (p.primary) $("livePrimary").textContent = p.primary;
     $("liveStop").disabled = !running && !run.armed && !(S.schedule && ["pending", "armed"].includes(S.schedule.state));
     const b = S.booking;
-    $("liveRoute").textContent = b.from && b.to ? `${b.from} → ${b.to} · ${prettyDate(b.date)}` : "";
+    $("liveRoute").textContent = b.from && b.to ? `${b.from} → ${b.to}` : "";
+    $("liveRoute").hidden = !(b.from && b.to);
     $("liveDot").hidden = !(running || p.primary || (page && page.otpOpen));
 
     const busy = !!(running || run.armed);
@@ -353,23 +355,28 @@
     host.replaceChildren();
     if (!r) return;
     const stage = { "seats-selected": "Seats selected", otp: "At the OTP step", "handed-over": "Handed over for payment" }[r.stage] || r.stage;
-    const card = el("article", "ticket");
-    card.style.margin = "0 16px 14px";
-    const top = el("div", "t-top");
-    top.append(el("div", "small muted", `${stage} · ${r.train || ""}`.trim()),
-      el("div", "pass-route", `${r.from || "?"} → ${r.to || "?"}`),
-      el("div", "small muted", prettyDate(r.date)));
-    const bottom = el("div", "t-bottom");
+    const code = (name) => (name ? String(name).replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase() : "—");
+    const pass = el("article", "pass lr");
+    const top = el("div", "pass-orange");
+    const tags = el("div", "pass-row");
+    tags.append(el("span", "tag", stage), el("span", "tag", prettyDate(r.date) || ""));
+    const route = el("div", "lr-route");
+    const a1 = el("div"); a1.append(el("b", "", code(r.from)), el("small", "", r.from || ""));
+    const a2 = el("div", "r"); a2.append(el("b", "", code(r.to)), el("small", "", r.to || ""));
+    route.append(a1, a2);
+    top.append(tags, route, el("div", "lr-train", r.train || ""));
+    const bottom = el("div", "pass-white");
     const kv = el("div", "kv");
-    const cell = (k, v, right) => { const d = el("div", right ? "r" : ""); d.append(el("small", "", k)); if (v instanceof Node) d.append(v); else d.append(el("b", "", v || "—")); return d; };
-    const chips = el("div", "seat-chips");
-    (r.seats || []).forEach((s) => chips.append(el("span", "seat-chip", s)));
-    kv.append(cell("Class", r.cls), cell("Coach", r.coach, true), cell("Seats", (r.seats || []).length ? chips : "—"),
+    const cell = (k, v, right) => { const d = el("div", right ? "r" : ""); d.append(el("small", "", k), el("b", "", v || "—")); return d; };
+    kv.append(cell("Class", r.cls), cell("Coach", r.coach, true), cell("Seats", String((r.seats || []).length || "—")),
       cell("Service charge", r.surcharge ? `${r.surcharge} accepted` : "None", true));
-    bottom.append(kv, el("div", "perf"), el("p", "pass-foot",
-      `${new Date(r.at).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", hour12: true })} · Summary from the helper — your e-ticket comes from the railway site.`));
-    card.append(top, el("div", "perf"), bottom);
-    host.append(card);
+    const seats = el("div", "seat-grid");
+    (r.seats || []).forEach((x) => seats.append(el("span", "seat", x)));
+    bottom.append(kv);
+    if ((r.seats || []).length) bottom.append(seats);
+    bottom.append(el("p", "pass-foot", `${new Date(r.at).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", hour12: true, day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })} · Summary from the helper. Your e-ticket comes from the railway site.`));
+    pass.append(top, bottom);
+    host.append(pass);
   }
 
   function renderSchedule() {
@@ -477,7 +484,7 @@
     const names = { from: "From", to: "To", date: "Date", class1: "Class" };
     document.querySelectorAll(".invalid").forEach((x) => x.classList.remove("invalid"));
     const missing = keys.filter((k) => !b[k]);
-    missing.forEach((k) => { const f = $(k); if (f) (f.closest(".box-field, .route-field") || f).classList.add("invalid"); });
+    missing.forEach((k) => { const f = $(k); if (f) (f.closest(".pill-field, .glass-field") || f).classList.add("invalid"); });
     if (missing.length) { showScreen("home"); toast(`Please fill in: ${missing.map((k) => names[k]).join(", ")}.`, "error"); return false; }
     if (U.norm(b.from) === U.norm(b.to)) { showScreen("home"); toast("From and To are the same station.", "error"); return false; }
     return true;
@@ -663,7 +670,7 @@
     const b = S.booking;
     if (!requireFields(b, ["from", "to", "date", "class1"])) return;
     const t = U.parsePickerTime($("startTime").value);
-    if (!t) { $("startTime").closest(".box-field").classList.add("invalid"); return toast("Enter a start time like 08:00:00 AM.", "error"); }
+    if (!t) { ($("startTime").closest(".glass-field") || $("startTime")).classList.add("invalid"); return toast("Enter a start time like 08:00:00 AM.", "error"); }
     $("scheduleBtn").disabled = true;
     try {
       toast("Syncing the clock…");
@@ -826,7 +833,7 @@
   // ================================================================ init
   function greet() {
     const h = new Date(Date.now() + U.DHAKA_OFFSET_MS).getUTCHours();
-    $("helloLine").textContent = h < 12 ? "Good morning 👋" : h < 17 ? "Good afternoon 👋" : "Good evening 👋";
+    $("helloLine").textContent = h < 12 ? "Good morning!" : h < 17 ? "Good afternoon!" : "Good evening!";
   }
 
   function startClock() {
@@ -855,7 +862,7 @@
     }
     $("startTime").addEventListener("blur", () => {
       const t = U.parsePickerTime($("startTime").value);
-      $("startTime").closest(".box-field").classList.toggle("invalid", !t && !!$("startTime").value);
+      ($("startTime").closest(".glass-field") || $("startTime")).classList.toggle("invalid", !t && !!$("startTime").value);
       if (t) { $("startTime").value = U.formatPickerTime(t); saveNow(); }
     });
     document.querySelectorAll(".stepper button").forEach((b) => b.addEventListener("click", () => {

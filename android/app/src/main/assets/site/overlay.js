@@ -63,15 +63,15 @@
     button.stop { background: #3A1820; color: #FF8C9C; }
     button.print { display: none; }
     @media (max-width: 560px) {
-      .box { left: 8px; right: 8px; bottom: 8px; width: auto; border-radius: 16px; padding: 10px 12px 12px;
+      .box { left: 8px; right: 8px; bottom: 8px; width: auto; border-radius: 24px; padding: 12px 14px 14px;
         background: #FFFFFF; color: #121826; border-color: #E3E7F0; box-shadow: 0 10px 30px rgba(20,32,90,.22); }
       .step { font-size: 14px; margin-top: 6px; }
       .log { max-height: 64px; border-top-color: #EEF0F5; }
       .log div { color: #4A5368; } .log .ok { color: #13803F; } .log .warn { color: #B4580A; } .log .error { color: #C9303A; }
       .row { background: #FFF0E6; } .row span { color: #B4580A; } .row b { color: #FF6B1A; }
-      .mode { background: #EEF1FB; color: #2C46C9; } .icon { color: #6B7489; } .icon:hover { background: #EEF0F5; color: #121826; }
-      button.b { background: #EEF0F5; color: #121826; padding: 11px 10px; }
-      button.primary { background: #2C46C9; color: #fff; } button.stop { background: #FDECEE; color: #C9303A; }
+      .mode { background: #FDEBE3; color: #F4581C; } .icon { color: #6B7489; } .icon:hover { background: #EEF0F5; color: #121826; }
+      button.b { background: #F3F3F3; color: #111; padding: 11px 10px; border-radius: 999px; }
+      button.primary { background: #F4581C; color: #fff; } button.stop { background: #FDECEE; color: #C9303A; }
       .clock .s { color: #6B7489; }
     }
   `;

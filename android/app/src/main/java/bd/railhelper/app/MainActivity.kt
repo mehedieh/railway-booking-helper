@@ -122,9 +122,11 @@ class MainActivity : Activity() {
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
     private fun buildLayout() {
-        window.statusBarColor = Color.parseColor("#2C46C9")
+        window.statusBarColor = Color.parseColor("#EDEDED")
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         val root = FrameLayout(this)
-        root.setBackgroundColor(Color.parseColor("#F2F4F9"))
+        root.setBackgroundColor(Color.parseColor("#EDEDED"))
 
         siteView = WebView(this)
         appView = WebView(this)
@@ -136,20 +138,23 @@ class MainActivity : Activity() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#2C46C9"))
-            setPadding(dp(8), dp(6), dp(12), dp(6))
+            setBackgroundColor(Color.parseColor("#141414"))
+            setPadding(dp(10), dp(8), dp(14), dp(8))
         }
         val back = TextView(this).apply {
             text = "‹  Helper"
             setTextColor(Color.WHITE)
             textSize = 15f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(12), dp(10), dp(16), dp(10))
-            setBackgroundColor(Color.parseColor("#3B57E0"))
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setPadding(dp(16), dp(10), dp(18), dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.parseColor("#F4581C"))
+                cornerRadius = dp(22).toFloat()
+            }
             setOnClickListener { showSite(false) }
         }
         siteStatus = TextView(this).apply {
-            setTextColor(Color.parseColor("#DDE3FF"))
+            setTextColor(Color.parseColor("#D6D6D6"))
             textSize = 13f
             maxLines = 2
             setPadding(dp(12), 0, 0, 0)
@@ -243,7 +248,7 @@ class MainActivity : Activity() {
     private fun setupApp() {
         baseSettings(appView)
         appView.settings.setSupportZoom(false)
-        appView.setBackgroundColor(Color.parseColor("#F2F4F9"))
+        appView.setBackgroundColor(Color.parseColor("#EDEDED"))
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
@@ -453,7 +458,7 @@ class MainActivity : Activity() {
     private fun showSite(on: Boolean) {
         showingSite = on
         appView.visibility = if (on) View.GONE else View.VISIBLE
-        window.statusBarColor = Color.parseColor(if (on) "#1D2F8F" else "#2C46C9")
+        window.statusBarColor = Color.parseColor("#EDEDED")
         emit("view", JSONObject().put("site", on))
     }
 

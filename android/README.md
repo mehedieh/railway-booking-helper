@@ -1,4 +1,4 @@
-# BD Rail Helper — Android (v2.0.0)
+# BD Rail Helper — Android (v2.1.0)
 
 The BD Rail Booking Helper Chrome extension, rebuilt as an Android app. The helper is **always attached**: the app holds the real
 eticket.railway.gov.bd site in a built-in browser and injects the helper into every page, so there is no extension to switch on.
