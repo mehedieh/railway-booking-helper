@@ -1,4 +1,4 @@
-# BD Rail Helper — Android (v2.3.0)
+# BD Rail Helper — Android (v2.4.0)
 
 The BD Rail Booking Helper Chrome extension, rebuilt as an Android app. The helper is **always attached**: the app holds the real
 eticket.railway.gov.bd site in a built-in browser and injects the helper into every page, so there is no extension to switch on.
@@ -21,6 +21,9 @@ eticket.railway.gov.bd site in a built-in browser and injects the helper into ev
   The code is used once and never saved.
 - The live station list is read from the site, with the offline list of 348 stations as a fallback.
 - Print / Save as PDF works (WebView's `window.print()` is routed to Android printing). Downloads go to *Downloads*.
+- **Allow partial booking** (Settings → Seats): keep fewer seats than asked instead of moving on; options with all your seats are still tried first.
+- **Keep retrying until seats appear** (Trains screen): tick it and the train list refreshes every N seconds (min 3) and books as soon as seats show up.
+- **Saved passengers with auto-fill:** keep up to 10 passengers, switch each on/off, and turn on Auto-fill: the railway's passenger form fills itself (empty boxes only, never submits).
 - **Cancel purchase:** Stop works for the whole session, even after the OTP: it asks, then unselects held seats, closes the OTP window, or presses the site's Cancel.
 - bKash/Nagad links open their apps. Rotating the phone never reloads a running booking.
 

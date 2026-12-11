@@ -12,7 +12,7 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "2.3.0"
+        versionName = "2.4.0"
     }
 
     // Release signing comes from GitHub secrets (see README). Without them the

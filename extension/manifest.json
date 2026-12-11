@@ -1,0 +1,60 @@
+{
+  "manifest_version": 3,
+  "name": "BD Rail Booking Helper",
+  "short_name": "BD Rail Helper",
+  "version": "1.4.0",
+  "description": "Personal helper for eticket.railway.gov.bd with a full-page app synced to your signed-in tab: live train list, one-click booking, scheduled start. You handle login, OTP and payment.",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "storage",
+    "notifications",
+    "alarms",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://eticket.railway.gov.bd/*",
+    "https://worldtimeapi.org/*"
+  ],
+  "background": {
+    "service_worker": "src/background/service-worker.js"
+  },
+  "action": {
+    "default_title": "BD Rail Booking Helper",
+    "default_popup": "src/popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://eticket.railway.gov.bd/*"
+      ],
+      "js": [
+        "src/shared/selectors.js",
+        "src/shared/utils.js",
+        "src/content/overlay.js",
+        "src/content/prompts.js",
+        "src/content/search-form.js",
+        "src/content/passengers.js",
+        "src/content/flow.js",
+        "src/content/login.js",
+        "src/content/otp.js",
+        "src/content/bridge.js",
+        "src/content/main.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  }
+}

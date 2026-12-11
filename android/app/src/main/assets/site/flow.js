@@ -840,7 +840,8 @@
   }
 
   function state() {
-    return { running: isRunning(), armed: !!armed, dryRun: run ? run.booking.dryRun : null };
+    return { running: isRunning(), armed: !!armed, dryRun: run ? run.booking.dryRun : null,
+      watching: !!(isRunning() && run.booking && run.booking.watch) };
   }
 
   /** Background cancelled the schedule: drop the countdown without echoing back. */

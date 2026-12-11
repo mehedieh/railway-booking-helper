@@ -4,9 +4,9 @@ on:
   push:
     branches: [main, android-app]
     tags: ["android-v*"]
-    paths: ["android/**", ".github/workflows/android.yml"]
+    paths: ["android/**", "extension/**", ".github/workflows/android.yml"]
   pull_request:
-    paths: ["android/**", ".github/workflows/android.yml"]
+    paths: ["android/**", "extension/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 permissions:
@@ -35,8 +35,15 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Check the helper's JavaScript parses
-        run: for f in $(find app/src/main/assets -name '*.js' ! -name shim.js); do node --check "$f"; done
+      - name: Check the helper's JavaScript parses (app + extension)
+        run: for f in $(find app/src/main/assets ../extension/src -name '*.js' ! -name shim.js); do node --check "$f"; done
+
+      - name: App and extension share one booking engine
+        run: |
+          for f in overlay prompts search-form passengers flow login bridge main otp; do
+            cmp app/src/main/assets/site/$f.js ../extension/src/content/$f.js
+          done
+          for f in selectors utils; do cmp app/src/main/assets/shared/$f.js ../extension/src/shared/$f.js; done
 
       - name: Restore signing key
         if: env.HAS_SIGNING_KEY == 'true'
@@ -57,6 +64,8 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           mkdir -p out
           cp app/build/outputs/apk/release/*.apk "out/BD-Rail-Helper-v${VERSION}.apk"
+          EXT_VERSION=$(python3 -c "import json;print(json.load(open('../extension/manifest.json'))['version'])")
+          (cd ../extension && zip -qr "../android/out/BD-Rail-Helper-extension-v${EXT_VERSION}.zip" manifest.json src data icons README.md CHANGELOG.md)
 
       - name: Is this a new version?
         id: newver
@@ -72,8 +81,10 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: BD-Rail-Helper-apk
-          path: android/out/*.apk
+          name: BD-Rail-Helper-apk-and-extension
+          path: |
+            android/out/*.apk
+            android/out/*.zip
 
       # Bumping versionName in app/build.gradle.kts on android-app publishes a release
       # (signed builds only). Pushing an android-v* tag does the same.
@@ -83,7 +94,9 @@ jobs:
         with:
           tag_name: android-v${{ env.VERSION }}
           target_commitish: ${{ github.sha }}
-          name: BD Rail Helper for Android v${{ env.VERSION }}
+          name: BD Rail Helper v${{ env.VERSION }} (Android) + Chrome extension
           body_path: android/RELEASE_NOTES.md
           make_latest: true
-          files: android/out/*.apk
+          files: |
+            android/out/*.apk
+            android/out/*.zip

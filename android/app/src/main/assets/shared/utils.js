@@ -164,8 +164,37 @@
     }
   }
 
+  /**
+   * The railway server's own clock, which decides when tickets open. Its Date
+   * header has whole seconds only, so sample it ~8 times at spread-out moments
+   * and intersect the ranges: about ±(round-trip/2) instead of ±500 ms.
+   */
+  async function railwayClock(samples = 8) {
+    const origin = BDR.SITE ? BDR.SITE.origin : "https://eticket.railway.gov.bd";
+    let lo = -Infinity, hi = Infinity, n = 0, minRtt = Infinity;
+    for (let i = 0; i < samples; i++) {
+      const a = Date.now();
+      const { res } = await timedFetch(`${origin}/`, { method: "HEAD", cache: "no-store" }, 4000);
+      const b = Date.now();
+      const ms = Date.parse(res.headers.get("date") || "");
+      if (Number.isFinite(ms)) { lo = Math.max(lo, ms - b); hi = Math.min(hi, ms + 1000 - a); n++; minRtt = Math.min(minRtt, b - a); }
+      await new Promise((r) => setTimeout(r, 117));
+    }
+    if (!n) throw new Error("no Date header");
+    if (lo > hi) throw new Error("inconsistent server clock");
+    return { offsetMs: Math.round((lo + hi) / 2), rtt: minRtt, uncertaintyMs: Math.max(10, Math.round((hi - lo) / 2)) };
+  }
+
   async function syncDhakaTime() {
     const failures = [];
+    // 0) Railway server clock, sampled precisely.
+    try {
+      const r = await railwayClock();
+      if (r.uncertaintyMs <= 300) return finish(r.offsetMs, "Railway server clock (precise)", r.rtt, r.uncertaintyMs);
+      failures.push(`railway clock: ±${r.uncertaintyMs} ms, too loose`);
+    } catch (e) {
+      failures.push(`railway clock: ${e.name === "AbortError" ? "timed out" : e.message}`);
+    }
     // 1) worldtimeapi.org — JSON with millisecond timestamps.
     try {
       const { res, rtt, midWall } = await timedFetch("https://worldtimeapi.org/api/timezone/Asia/Dhaka",

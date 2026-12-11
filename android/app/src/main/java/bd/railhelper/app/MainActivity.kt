@@ -441,7 +441,7 @@ class MainActivity : Activity() {
             "SAVE_RESUME" -> {
                 resumeToken = JSONObject()
                     .put("booking", msg.opt("booking") ?: JSONObject())
-                    .put("attempt", msg.optInt("attempt", 1).coerceIn(1, 50))
+                    .put("attempt", msg.optInt("attempt", 1).coerceIn(1, 1_000_000))
                     .put("scheduleId", if (msg.opt("scheduleId") is String) msg.getString("scheduleId") else JSONObject.NULL)
                 resumeSavedAt = now
                 ok()

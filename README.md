@@ -4,4 +4,4 @@ Personal Chrome extension (MV3) that speeds up booking your own tickets on Bangl
 ![Automation](https://github.com/mehedieh/railway-booking-helper/blob/main/bd-rail-helper-showcase.png?raw=true)
 
 ## Android app
-An Android version (helper always on, no extension needed) lives in [`android/`](android/README.md). GitHub Actions builds the APK.
+An Android version (helper always on, no extension needed) lives in [`android/`](android/README.md), and the current Chrome extension (v1.4) in [`extension/`](extension/README.md). Both share one booking engine; GitHub Actions builds the APK and the extension zip and attaches both to each release.
