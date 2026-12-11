@@ -163,6 +163,16 @@
       <button class="circle-btn" type="button" id="liveSiteBtn" aria-label="Show the railway page"><svg><use href="#i-globe"/></svg></button>
     </header>
 
+    <div class="card otp" id="otpCard" hidden>
+      <b>Enter the code from the SMS</b>
+      <span class="small muted">Your seats are held and the payment timer is running. The code goes straight into the railway page and isn’t saved.</span>
+      <span class="timer-pill dark" id="otpTimer"></span>
+      <input id="otpInput" class="otp-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Code" aria-label="OTP code">
+      <p class="status" id="otpStatus"></p>
+      <button class="btn primary block lg" type="button" id="otpVerifyBtn">Verify</button>
+      <div class="row-btns"><button class="btn soft" type="button" id="otpResendBtn">Resend code</button><button class="btn soft" type="button" id="goOtpBtn">Use railway page</button></div>
+    </div>
+
     <div class="card attn" id="attnCard" hidden>
       <b id="attnTitle"></b><span id="attnText"></span>
       <div class="row-btns"><button class="btn primary sm" type="button" id="attnSiteBtn">Open railway page</button><button class="btn soft sm" type="button" id="attnDismiss">Dismiss</button></div>
@@ -184,12 +194,7 @@
       </div>
     </article>
 
-    <div class="card otp" id="otpCard" hidden>
-      <b>Enter your OTP on the railway page</b>
-      <span>Your seats are held and the payment timer is running. The helper never types the code — your keyboard can paste it from the SMS.</span>
-      <span class="timer-pill dark" id="otpTimer"></span>
-      <button class="btn primary block" type="button" id="goOtpBtn">Go to OTP →</button>
-    </div>
+
 
     <div class="sec-head"><h2>Activity</h2><button class="link" type="button" id="printBtn">Print / save page</button></div>
     <ol class="log card" id="liveLog"><li class="muted">Nothing yet. Book a train or start auto-book.</li></ol>

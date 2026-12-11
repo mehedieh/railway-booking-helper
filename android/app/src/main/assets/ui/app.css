@@ -289,3 +289,7 @@ h1, h2, h3 { margin: 0; font-weight: 500; letter-spacing: -.02em; }
 .status { margin: 0; font-size: 13.5px; min-height: 1em; }
 .status.ok { color: var(--green); } .status.warn { color: #B35A12; } .status.error { color: var(--red); }
 .perf-gap { height: 16px; }
+.otp-input { width: 100%; border: 0; outline: 0; border-radius: 999px; background: var(--field); padding: 16px 20px; text-align: center;
+  font-size: 26px; font-weight: 500; letter-spacing: .45em; font-variant-numeric: tabular-nums; color: var(--text); }
+.otp-input:focus { box-shadow: 0 0 0 2px var(--orange); }
+.otp-input::placeholder { letter-spacing: .05em; font-size: 17px; color: #B5B5B5; }

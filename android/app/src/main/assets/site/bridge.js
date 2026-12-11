@@ -89,6 +89,9 @@
     },
     // Results that arrive after the human check are pushed as { type: "login" }.
     LOGIN: (m) => Login.signIn(m.username, m.password, (ev) => broadcast({ type: "login", result: ev })),
+    OTP_INFO: () => window.BDR.Otp.info(),
+    OTP_SUBMIT: (m) => window.BDR.Otp.submit(m.code),
+    OTP_RESEND: () => window.BDR.Otp.resend(),
     LOGIN_CANCEL: () => { Login.cancel(); return { ok: true }; },
     PASSENGERS: (m) => (Array.isArray(m.profiles) ? Passengers.autofill(m.profiles) : { ok: false, note: "Invalid profiles." })
   };
@@ -102,7 +105,7 @@
       let reply;
       try { reply = await commands[msg.cmd](msg); }
       catch (e) { reply = { ok: false, note: String(e?.message || e) }; }
-      finally { if (msg.password) msg.password = ""; }
+      finally { if (msg.password) msg.password = ""; if (msg.code) msg.code = ""; }
       post(port, { type: "reply", id: msg.id, reply });
       pushState(true);
     });

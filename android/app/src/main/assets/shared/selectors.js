@@ -81,7 +81,11 @@
       container: "#confirm-booking-otp-verification",
       input: "input.rec-otp",
       paymentTimer: ".countdown-clock",
-      resendTimer: ".resend-otp-div .timer"
+      resendTimer: ".resend-otp-div .timer",
+      // UNVERIFIED: found by text inside the OTP window.
+      verifyText: /^(verify|verify otp|confirm|submit|proceed|continue)$/i,
+      resendText: /resend/i,
+      errorText: /invalid|incorrect|wrong|expired|mismatch|not match|try again/i
     }),
 
     // UNVERIFIED: login page. Used only when YOU press "Sign in" in the app.

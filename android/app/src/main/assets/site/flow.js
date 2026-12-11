@@ -417,7 +417,7 @@
 
   async function handOverAtOtp(summary) {
     O.step("OTP — your turn");
-    O.log("OTP window is open. Type the code yourself; I won’t touch it.", "ok");
+    O.log("OTP window is open. Enter the SMS code in the helper app (or here).", "ok");
     O.attention("BD Rail: enter your OTP", "Your seats are held and the payment timer is running.");
     await saveLastRun("otp", summary);
     // Let the phone keyboard offer the SMS code. The helper itself never types it.

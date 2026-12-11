@@ -308,13 +308,7 @@
     if (!otp && S.otpWasOpen && S.attn && /otp/i.test(S.attn.title || "")) { S.attn = null; renderAttention(); }
     $("otpCard").hidden = !otp;
     if (otp) $("otpTimer").textContent = p.timer ? `${titleCase(p.timer.label)} · ${p.timer.value}` : "Payment timer running";
-    if (otp && !S.otpWasOpen) {
-      // Hand-over moment: take the user straight to the code box.
-      showScreen("live");
-      showSite();
-      cmd("FOCUS_OTP");
-      Native.call("notify", { title: "Enter your OTP", message: "Seats are held. Type the code on the railway page." });
-    }
+    if (otp && !S.otpWasOpen) { openOtp(); renderAttention(); }
     S.otpWasOpen = otp;
 
     const log = $("liveLog");
@@ -340,7 +334,9 @@
   const titleCase = (s) => String(s || "").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 
   function renderAttention() {
-    const a = S.attn;
+    let a = S.attn;
+    const otpOpen = !!(pageNow() && pageNow().otpOpen);
+    if (a && otpOpen && /otp/i.test(a.title || "")) a = null; // the OTP card already says it
     $("attnCard").hidden = !a;
     if (!a) return;
     const title = String(a.title || "").replace(/^BD Rail:?\s*/i, "") || "Your turn";
@@ -620,6 +616,53 @@
     renderLive();
   }
 
+  // ---- OTP: you type the SMS code here; the page fills its own boxes and presses Verify ----
+  async function openOtp() {
+    showScreen("live");
+    Native.call("showApp");
+    $("otpInput").value = "";
+    otpStatus("");
+    S.otpLength = null;
+    Native.call("notify", { title: "Enter your OTP", message: "Seats are held. Type the SMS code in the helper." });
+    setTimeout(() => { $("otpInput").focus(); $("otpCard").scrollIntoView({ block: "center" }); }, 150);
+    const info = await cmd("OTP_INFO");
+    if (info && info.length) {
+      S.otpLength = info.length;
+      $("otpInput").maxLength = info.length;
+      $("otpInput").placeholder = "•".repeat(info.length);
+    }
+    $("otpResendBtn").disabled = !(info && info.canResend);
+  }
+  function otpStatus(text, kind = "") { const st = $("otpStatus"); st.textContent = text; st.className = `status ${kind}`; }
+
+  async function verifyOtp() {
+    const input = $("otpInput");
+    const code = input.value.replace(/\D/g, "");
+    if (!code) return otpStatus("Enter the code from the SMS.", "error");
+    if (S.otpLength && code.length !== S.otpLength) return otpStatus(`Enter all ${S.otpLength} digits.`, "error");
+    if (S.otpBusy) return;
+    S.otpBusy = true;
+    $("otpVerifyBtn").disabled = true;
+    otpStatus("Verifying…");
+    try {
+      const r = await cmd("OTP_SUBMIT", { code }, 20000);
+      input.value = "";
+      if (r.ok) {
+        otpStatus("Code accepted ✓ Complete the payment on the railway page.", "ok");
+        toast("OTP accepted. Payment is on the railway page — over to you.", "ok");
+        setTimeout(showSite, 900);
+      } else if (r.state === "needs-user") {
+        otpStatus(r.note, "warn");
+      } else {
+        otpStatus(r.note || "That didn’t work. Try again.", "error");
+        input.focus();
+      }
+    } finally {
+      S.otpBusy = false;
+      $("otpVerifyBtn").disabled = false;
+    }
+  }
+
   // ---- clock sync ----
   async function doSync(quiet) {
     $("syncBtn").disabled = true;
@@ -891,6 +934,19 @@
     $("liveShowSite").addEventListener("click", showSite);
     $("liveSiteBtn").addEventListener("click", showSite);
     $("goOtpBtn").addEventListener("click", async () => { await showSite(); cmd("FOCUS_OTP"); });
+    $("otpVerifyBtn").addEventListener("click", verifyOtp);
+    $("otpInput").addEventListener("input", () => {
+      const v = $("otpInput").value.replace(/\D/g, "");
+      if ($("otpInput").value !== v) $("otpInput").value = v;
+      if (S.otpLength && v.length === S.otpLength) verifyOtp(); // pasted from the SMS suggestion
+    });
+    $("otpInput").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); verifyOtp(); } });
+    $("otpResendBtn").addEventListener("click", async () => {
+      const r = await cmd("OTP_RESEND");
+      toast(r.note || (r.ok ? "New code requested." : "Resend isn’t available yet."), r.ok ? "ok" : "error");
+      $("otpResendBtn").disabled = true;
+      setTimeout(async () => { const i = await cmd("OTP_INFO"); $("otpResendBtn").disabled = !(i && i.canResend); }, 30000);
+    });
     $("printBtn").addEventListener("click", () => Native.call("printSite"));
     $("attnSiteBtn").addEventListener("click", showSite);
     $("attnDismiss").addEventListener("click", () => { S.attn = null; renderAttention(); });

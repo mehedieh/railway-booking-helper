@@ -65,7 +65,7 @@ class MainActivity : Activity() {
         private val SITE_SCRIPTS = listOf(
             "shared/selectors.js", "shared/utils.js",
             "site/overlay.js", "site/prompts.js", "site/search-form.js", "site/passengers.js",
-            "site/flow.js", "site/login.js", "site/bridge.js", "site/main.js"
+            "site/flow.js", "site/login.js", "site/otp.js", "site/bridge.js", "site/main.js"
         )
     }
 

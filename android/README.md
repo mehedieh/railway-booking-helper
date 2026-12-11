@@ -1,4 +1,4 @@
-# BD Rail Helper — Android (v2.1.0)
+# BD Rail Helper — Android (v2.2.0)
 
 The BD Rail Booking Helper Chrome extension, rebuilt as an Android app. The helper is **always attached**: the app holds the real
 eticket.railway.gov.bd site in a built-in browser and injects the helper into every page, so there is no extension to switch on.
@@ -16,13 +16,14 @@ eticket.railway.gov.bd site in a built-in browser and injects the helper into ev
 - **Precise railway clock.** Samples the railway server's `Date` header ~10 times and intersects the ranges (about ±RTT/2 instead of ±500 ms). Internet time (SNTP) is the fallback.
 - **Scheduled start that survives a sleeping phone.** An alarm wakes the phone and opens the app 2 minutes early.
   The screen stays on while a schedule or run is active, and the page is re-armed if it reloads.
-- Vibration + notifications when it's your turn. At OTP the app jumps to the code box and marks it `one-time-code`,
-  so the keyboard can offer the SMS code (the helper never types it).
+- **OTP inside the app.** When the OTP window opens, type (or paste from the keyboard's SMS suggestion) the code in the helper.
+  It fills the site's OTP boxes and presses Verify, shows the site's error if the code is wrong, then hands you the railway page for payment.
+  The code is used once and never saved.
 - The live station list is read from the site, with the offline list of 348 stations as a fallback.
 - Print / Save as PDF works (WebView's `window.print()` is routed to Android printing). Downloads go to *Downloads*.
 - bKash/Nagad links open their apps. Rotating the phone never reloads a running booking.
 
-Unchanged safety rules: no CAPTCHA/OTP typing, no payment actions, one confirmation before CONTINUE PURCHASE,
+Safety rules: Cloudflare's check is ticked by you, OTP comes only from what you type, no payment actions, one confirmation before CONTINUE PURCHASE,
 max 4 seats / 50 attempts / ≥3 s apart.
 
 ## Build (GitHub Actions)

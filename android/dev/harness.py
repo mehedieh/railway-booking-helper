@@ -21,7 +21,7 @@ APP = "https://appassets.androidplatform.net"
 TPL = open(os.path.join(HERE, "mock_site.html")).read()
 LOGIN_TPL = open(os.path.join(HERE, "mock_login_turnstile.html")).read()
 SCRIPTS = ["shared/selectors.js", "shared/utils.js", "site/overlay.js", "site/prompts.js", "site/search-form.js",
-           "site/passengers.js", "site/flow.js", "site/login.js", "site/bridge.js", "site/main.js"]
+           "site/passengers.js", "site/flow.js", "site/login.js", "site/otp.js", "site/bridge.js", "site/main.js"]
 cfg = {"avail": 6}
 
 
@@ -289,9 +289,26 @@ async def main():
         await app.click("#livePrimary")
         ok2 = await until(app, "!document.getElementById('otpCard').hidden")
         otp_attr = await site.evaluate("document.querySelector('.rec-otp').getAttribute('autocomplete')")
-        check("D live: confirm, then OTP hand-over", ok1 and ok2 and dry is False,
+        check("D live: confirm, then OTP card in the app", ok1 and ok2 and dry is False,
               f"dryRun={dry} otp untouched={await site.evaluate('document.querySelector(\".rec-otp\").value===\"\"')} autocomplete={otp_attr} showSite={'showSite' in nat.calls}")
         await app.screenshot(path=os.path.join(OUT, "07_live_otp.png"), full_page=True)
+
+        # L. OTP typed in the app: wrong code -> site's error; right code -> verified, then the site for payment
+        focused = await until(app, "document.activeElement && document.activeElement.id === 'otpInput'", 5)
+        maxlen = await app.evaluate("document.getElementById('otpInput').maxLength")
+        await app.fill("#otpInput", "9999")
+        bad = await until(app, "document.getElementById('otpStatus').textContent.includes('Invalid OTP')", 10)
+        still_open = await site.evaluate("getComputedStyle(document.getElementById('confirm-booking-otp-verification')).display !== 'none'")
+        nat.view = None
+        await app.fill("#otpInput", "1234")
+        good = await until(site, "document.getElementById('payment').style.display === 'block'", 10)
+        to_site = await until(app, "document.getElementById('otpStatus').textContent.includes('accepted')", 5)
+        await asyncio.sleep(1.2)
+        tried = await site.evaluate("window.__otpTried")
+        check("L OTP from the app: error shown, then verified and handed to the site for payment",
+              focused and maxlen == 4 and bad and still_open and good and to_site and nat.view == "showSite",
+              f"focused={focused} maxlen={maxlen} wrong-code-error={bad} accepted={good} view={nat.view} tried={tried}")
+        await app.screenshot(path=os.path.join(OUT, "07b_otp_accepted.png"), full_page=True)
         await site.screenshot(path=os.path.join(OUT, "08_site_overlay.png"))
 
         # E. scheduled auto-book: arms the page, starts on time, survives the reload-at-start
