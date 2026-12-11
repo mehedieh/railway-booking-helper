@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BD Rail Booking Helper</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="topbar">
+    <img class="logo" src="../../icons/icon48.png" alt="" width="28" height="28">
+    <div class="brand"><strong>BD Rail Helper</strong><small id="version"></small></div>
+    <button class="app-btn" id="openAppBtn" type="button" title="Open the full-page app">Open app ↗</button>
+    <span class="pill" id="statusPill" data-state="idle">Idle</span>
+  </header>
+
+  <div class="banner" id="scheduleBanner" hidden>
+    <span class="banner-icon" aria-hidden="true">⏰</span>
+    <span id="scheduleText"></span>
+    <button class="link" id="cancelScheduleBtn" type="button">Cancel</button>
+  </div>
+
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" id="tab-btn-trip" aria-controls="tab-trip" aria-selected="true">Trip</button>
+    <button role="tab" id="tab-btn-prefs" aria-controls="tab-prefs" aria-selected="false" tabindex="-1">Preferences</button>
+    <button role="tab" id="tab-btn-pax" aria-controls="tab-pax" aria-selected="false" tabindex="-1">Passengers</button>
+    <button role="tab" id="tab-btn-run" aria-controls="tab-run" aria-selected="false" tabindex="-1">Run</button>
+  </nav>
+
+  <main id="content">
+    <!-- ============================== TRIP ============================== -->
+    <section class="tabpanel" id="tab-trip" role="tabpanel" aria-labelledby="tab-btn-trip">
+      <div class="card">
+        <div class="route">
+          <div class="field station-field">
+            <label for="from">From</label>
+            <input id="from" data-key="from" role="combobox" aria-autocomplete="list" aria-expanded="false"
+                   aria-controls="fromList" autocomplete="off" spellcheck="false" placeholder="e.g. Dhaka">
+            <div class="suggest" id="fromList" role="listbox" hidden></div>
+          </div>
+          <button class="swap" id="swapBtn" type="button" title="Swap stations" aria-label="Swap From and To">⇅</button>
+          <div class="field station-field">
+            <label for="to">To</label>
+            <input id="to" data-key="to" role="combobox" aria-autocomplete="list" aria-expanded="false"
+                   aria-controls="toList" autocomplete="off" spellcheck="false" placeholder="e.g. Chattogram">
+            <div class="suggest" id="toList" role="listbox" hidden></div>
+          </div>
+        </div>
+        <p class="hint" id="stationSource">Station list: offline</p>
+      </div>
+
+      <div class="card">
+        <div class="grid2">
+          <div class="field">
+            <label for="date">Journey date</label>
+            <input id="date" data-key="date" type="date">
+          </div>
+          <div class="field">
+            <label for="class1">Class</label>
+            <select id="class1" data-key="class1"></select>
+          </div>
+        </div>
+        <div class="chips" aria-label="Quick dates">
+          <button type="button" class="chip" data-days="0">Today</button>
+          <button type="button" class="chip" data-days="1">Tomorrow</button>
+          <button type="button" class="chip" data-days="10">+10 days</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row-between">
+          <span class="label">Seats</span>
+          <div class="seg" data-key="seats" role="radiogroup" aria-label="Number of seats">
+            <button type="button" data-value="1">1</button><button type="button" data-value="2">2</button>
+            <button type="button" data-value="3">3</button><button type="button" data-value="4">4</button>
+          </div>
+        </div>
+        <label class="toggle">
+          <span><strong>Allow seats in different coaches</strong><small>Off = all seats together in one coach.</small></span>
+          <input type="checkbox" class="switch" data-key="splitCoaches">
+        </label>
+        <label class="toggle">
+          <span><strong>Allow partial booking</strong><small>Off: fewer seats than asked are released and the next coach is tried. On: they are kept and you continue with fewer.</small></span>
+          <input type="checkbox" class="switch" data-key="allowPartial">
+        </label>
+      </div>
+
+      <div class="grid2">
+        <button class="btn secondary" id="openBtn" type="button">Open search page</button>
+        <button class="btn secondary" id="fillBtn" type="button">Fill page form</button>
+      </div>
+      <p class="hint center">Neither button presses Search for you.</p>
+    </section>
+
+    <!-- =========================== PREFERENCES =========================== -->
+    <section class="tabpanel" id="tab-prefs" role="tabpanel" aria-labelledby="tab-btn-prefs" hidden>
+      <div class="card">
+        <h2>Trains <small>in order of preference — leave empty for any train</small></h2>
+        <div class="field"><input data-key="train1" placeholder="1st choice · name or number, e.g. 701" aria-label="First train"></div>
+        <div class="grid2">
+          <div class="field"><input data-key="train2" placeholder="2nd choice" aria-label="Second train"></div>
+          <div class="field"><input data-key="train3" placeholder="3rd choice" aria-label="Third train"></div>
+        </div>
+        <div class="grid2">
+          <div class="field">
+            <label for="class2">Backup class</label>
+            <select id="class2" data-key="class2"></select>
+          </div>
+          <div class="field">
+            <label for="timeFilter">Departure time</label>
+            <select id="timeFilter" data-key="timeFilter">
+              <option value="">Any time</option>
+              <option value="midnight">Midnight · 00:00–04:59</option>
+              <option value="early">Early · 05:00–07:59</option>
+              <option value="morning">Morning · 08:00–11:59</option>
+              <option value="afternoon">Afternoon · 12:00–16:59</option>
+              <option value="evening">Evening · 17:00–23:59</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Coaches</h2>
+        <div class="field"><input data-key="coaches" placeholder="e.g. CHA, UMO, KA — tried first, in this order" aria-label="Preferred coaches"></div>
+        <label class="toggle">
+          <span><strong>Only use these coaches</strong><small>Never fall back to other coaches.</small></span>
+          <input type="checkbox" class="switch" data-key="restrictCoaches">
+        </label>
+      </div>
+
+      <div class="card">
+        <h2>Seats</h2>
+        <div class="seg wide" data-key="seatPref" role="radiogroup" aria-label="Seat preference">
+          <button type="button" data-value="any">Any</button>
+          <button type="button" data-value="window">Window</button>
+          <button type="button" data-value="specific">Specific</button>
+        </div>
+        <div class="field" id="seatNumbersField">
+          <label for="seatNumbers">Seat numbers</label>
+          <input id="seatNumbers" data-key="seatNumbers" placeholder="e.g. 12, 13 or CHA-12">
+        </div>
+        <label class="toggle">
+          <span><strong>Auto-accept service-charge prompt</strong><small>Clicks OKAY on the site’s “Additional 20% Service Charge… seats in other coaches released” box. You pay the extra charge.</small></span>
+          <input type="checkbox" class="switch" data-key="autoAcceptSurcharge">
+        </label>
+        <div class="field" id="fallbackField">
+          <label for="fallback">If those seats are taken</label>
+          <select id="fallback" data-key="fallback">
+            <option value="any">Take any free seats</option>
+            <option value="skip">Skip and try the next option</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================ PASSENGERS ============================ -->
+    <section class="tabpanel" id="tab-pax" role="tabpanel" aria-labelledby="tab-btn-pax" hidden>
+      <div class="card">
+        <label class="toggle" for="paxAuto">
+          <span><strong>Auto-fill passenger form</strong><small>Fills the passengers switched on below as soon as the railway’s passenger form appears. Never submits.</small></span>
+          <input type="checkbox" class="switch" id="paxAuto">
+        </label>
+        <p class="hint">Stored only on this computer.</p>
+      </div>
+      <div id="paxCards"></div>
+      <button class="btn secondary block" id="paxAddBtn" type="button">+ Add passenger</button>
+      <div class="grid2">
+        <button class="btn secondary" id="paxClearBtn" type="button">Delete all</button>
+        <button class="btn primary" id="paxFillBtn" type="button">Fill passenger form now</button>
+      </div>
+      <p class="hint center" id="paxStatus" role="status"></p>
+    </section>
+
+    <!-- ================================ RUN ================================ -->
+    <section class="tabpanel" id="tab-run" role="tabpanel" aria-labelledby="tab-btn-run" hidden>
+      <div class="card">
+        <h2>When to start</h2>
+        <div class="seg wide" data-key="startMode" role="radiogroup" aria-label="Start mode">
+          <button type="button" data-value="now">Right now</button>
+          <button type="button" data-value="scheduled">At a set time</button>
+        </div>
+        <div id="scheduleFields">
+          <div class="grid2">
+            <div class="field">
+              <label for="startTime">Dhaka time</label>
+              <input id="startTime" data-key="startTime" placeholder="08:00:00 PM" inputmode="text" autocomplete="off">
+            </div>
+            <div class="field">
+              <label>&nbsp;</label>
+              <button class="btn secondary small" id="syncBtn" type="button">Sync clock</button>
+            </div>
+          </div>
+          <p class="hint" id="syncStatus">Clock not synced — the device clock will be used.</p>
+          <label class="toggle">
+            <span><strong>Refresh train list at start</strong><small>Reloads results at the start time for fresh availability.</small></span>
+            <input type="checkbox" class="switch" data-key="reloadAtStart">
+          </label>
+          <label class="toggle">
+            <span><strong>Bring railway tab to front</strong><small>Keeps the countdown precise (background tabs are throttled).</small></span>
+            <input type="checkbox" class="switch" data-key="focusTab">
+          </label>
+          <p class="hint">Keep Chrome open and the railway tab logged in. The helper wakes the tab 45 s before the start.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Retries</h2>
+        <div class="grid2">
+          <div class="field">
+            <label for="maxTries">Attempts (1–50)</label>
+            <input id="maxTries" data-key="maxTries" type="number" min="1" max="50" step="1">
+          </div>
+          <div class="field">
+            <label for="retryEvery">Wait between</label>
+            <select id="retryEvery" data-key="retryEvery">
+              <option value="3">3 seconds</option><option value="5">5 seconds</option>
+              <option value="10">10 seconds</option><option value="15">15 seconds</option>
+              <option value="30">30 seconds</option><option value="60">60 seconds</option>
+            </select>
+          </div>
+        </div>
+        <label class="toggle">
+          <span><strong>Refresh train list between attempts</strong><small>Without this, retries only re-read the same page.</small></span>
+          <input type="checkbox" class="switch" data-key="refreshBetweenRetries">
+        </label>
+        <label class="tick-row" for="watchToggle">
+          <input type="checkbox" class="tick" id="watchToggle">
+          <span><strong>Keep retrying until seats appear</strong><small>Tick to start watching now: the railway page reloads at this interval and booking starts as soon as seats appear. Untick or press Stop to end.</small></span>
+        </label>
+        <div class="watch-row"><span>Refresh page every</span><input type="number" min="3" max="300" data-key="watchEvery" id="watchEvery"><span>seconds (min 3)</span></div>
+        <div class="row-between">
+          <span class="label">Click speed</span>
+          <div class="seg" data-key="speed" role="radiogroup" aria-label="Click speed">
+            <button type="button" data-value="human">Calm</button>
+            <button type="button" data-value="fast">Fast</button>
+            <button type="button" data-value="max">Max</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Last run</h2>
+        <div id="lastRun" class="lastrun"><span class="muted">No run recorded yet.</span></div>
+        <div class="grid2">
+          <button class="btn secondary" id="resetBtn" type="button">Reset session</button>
+          <button class="btn secondary" id="receiptBtn" type="button">Booking summary</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="msg" role="status" aria-live="polite" hidden></div>
+
+  <footer class="actionbar">
+    <label class="dry" title="Selects seats, then stops before CONTINUE PURCHASE">
+      <input type="checkbox" class="switch" data-key="dryRun"> <span>Dry-run</span>
+    </label>
+    <button class="btn stop" id="stopBtn" type="button">Stop</button>
+    <button class="btn primary grow" id="startBtn" type="button">Start booking</button>
+  </footer>
+
+  <script src="../shared/selectors.js"></script>
+  <script src="../shared/utils.js"></script>
+  <script src="stations.js"></script>
+  <script src="passengers-ui.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #EEF1F4; color: #111; font: 14px system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 440px; margin: 32px auto; padding: 0 12px; }
+.slip { background: #fff; padding: 20px 18px; border-radius: 6px; box-shadow: 0 4px 20px rgba(0,0,0,.08);
+  font: 12.5px/1.5 "Roboto Mono", "IBM Plex Mono", Consolas, monospace; }
+header { text-align: center; }
+h1 { margin: 0; font-size: 18px; letter-spacing: .12em; }
+header p { margin: 2px 0 0; color: #555; }
+hr { border: 0; border-top: 1px dashed #444; margin: 12px 0; }
+.status { text-align: center; font-weight: 700; margin: 0 0 10px; }
+.section { margin: 12px 0 4px; font-weight: 700; }
+.line { display: flex; justify-content: space-between; gap: 12px; margin: 3px 0; }
+.line .k { color: #555; }
+.line .v { text-align: right; overflow-wrap: anywhere; }
+.note-in { margin: 0; font-size: 11px; color: #555; text-align: center; }
+nav { display: flex; gap: 8px; justify-content: center; margin: 16px 0; }
+button { padding: 10px 16px; border: 0; border-radius: 10px; background: #F5A623; color: #1A1408; font-weight: 800; cursor: pointer; }
+button.ghost { background: #DDE2E8; color: #222; }
+@media print {
+  @page { size: 80mm auto; margin: 3mm; }
+  body { background: #fff; } main { margin: 0; padding: 0; max-width: none; }
+  nav { display: none; } .slip { box-shadow: none; padding: 0; }
+}

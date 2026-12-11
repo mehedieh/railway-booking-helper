@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BD Rail App</title>
+  <link rel="icon" href="../../icons/icon32.png">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="shell">
+  <!-- ============================== SIDEBAR ============================== -->
+  <aside class="side">
+    <div class="brand">
+      <img src="../../icons/icon48.png" alt="" width="34" height="34">
+      <div><strong>BD Rail</strong><small id="version"></small></div>
+    </div>
+
+    <nav class="nav" aria-label="Sections">
+      <button class="nav-item" data-view="book" aria-current="page"><span class="ni">⌕</span>Book</button>
+      <button class="nav-item" data-view="live"><span class="ni">◉</span>Live booking <span class="dot-badge" id="liveBadge" hidden></span></button>
+      <button class="nav-item" data-view="pax"><span class="ni">☺</span>Passengers</button>
+      <button class="nav-item" data-view="settings"><span class="ni">⚙</span>Preferences</button>
+    </nav>
+
+    <div class="conn" id="conn">
+      <div class="conn-head"><span class="led" id="connLed"></span><strong id="connTitle">Looking for the railway tab…</strong></div>
+      <p id="connText" class="small muted">The app works through your own signed-in tab of eticket.railway.gov.bd.</p>
+      <button class="btn primary sm full" id="signinOpenBtn" type="button" hidden>Sign in</button>
+      <div class="conn-actions">
+        <button class="btn ghost sm" id="showSiteBtn" type="button">Show site</button>
+        <button class="btn ghost sm" id="dockBtn" type="button" title="Place the railway site next to this app">Side-by-side</button>
+      </div>
+      <button class="btn ghost sm full" id="reloadSiteBtn" type="button" hidden>Reload railway tab</button>
+      <button class="btn ghost sm full" id="openSiteBtn" type="button" hidden>Open railway site</button>
+    </div>
+  </aside>
+
+  <!-- ================================ MAIN ================================ -->
+  <main class="main">
+    <div class="banner warn" id="signinBanner" hidden>
+      <span>You’re not signed in to Bangladesh Railway.</span>
+      <button class="btn primary sm" id="signinBtn" type="button">Sign in</button>
+    </div>
+    <div class="banner info" id="scheduleBanner" hidden>
+      <span id="scheduleText"></span>
+      <button class="btn ghost sm" id="cancelScheduleBtn" type="button">Cancel</button>
+    </div>
+
+    <!-- ------------------------------ BOOK ------------------------------ -->
+    <section class="view" id="view-book">
+      <header class="view-head">
+        <h1>Where are you going?</h1>
+        <p class="muted">Search on the official site, then book any train with one click.</p>
+      </header>
+
+      <form class="search" id="searchForm" autocomplete="off">
+        <div class="field station">
+          <label for="from">From</label>
+          <input id="from" data-key="from" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="fromList" placeholder="Dhaka" spellcheck="false">
+          <div class="suggest" id="fromList" role="listbox" hidden></div>
+        </div>
+        <button class="swap" id="swapBtn" type="button" aria-label="Swap From and To" title="Swap">⇄</button>
+        <div class="field station">
+          <label for="to">To</label>
+          <input id="to" data-key="to" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="toList" placeholder="Chattogram" spellcheck="false">
+          <div class="suggest" id="toList" role="listbox" hidden></div>
+        </div>
+        <div class="field">
+          <label for="date">Date</label>
+          <input id="date" data-key="date" type="date">
+        </div>
+        <div class="field">
+          <label for="class1">Class</label>
+          <select id="class1" data-key="class1"></select>
+        </div>
+        <div class="field narrow">
+          <label for="seatsSel">Seats</label>
+          <select id="seatsSel" data-key="seats">
+            <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
+          </select>
+        </div>
+        <button class="btn primary search-btn" type="submit">Search trains</button>
+      </form>
+      <div class="under-search">
+        <div class="chips">
+          <button type="button" class="chip" data-days="0">Today</button>
+          <button type="button" class="chip" data-days="1">Tomorrow</button>
+          <button type="button" class="chip" data-days="10">+10 days</button>
+        </div>
+        <label class="inline-toggle" title="Select seats, then stop before CONTINUE PURCHASE">
+          <input type="checkbox" class="switch" data-key="dryRun"> Dry-run
+        </label>
+      </div>
+
+      <div class="results-head">
+        <div>
+          <h2 id="resultsTitle">Trains</h2>
+          <p class="small muted" id="resultsMeta">Search to see trains here.</p>
+        </div>
+        <div class="results-tools">
+          <div class="seg" id="timeFilter" role="radiogroup" aria-label="Departure time">
+            <button type="button" data-value="" aria-checked="true">Any time</button>
+            <button type="button" data-value="morning">Morning</button>
+            <button type="button" data-value="afternoon">Afternoon</button>
+            <button type="button" data-value="evening">Evening</button>
+            <button type="button" data-value="night">Night</button>
+          </div>
+          <label class="inline-toggle"><input type="checkbox" class="switch" id="bookableOnly" checked> Seats only</label>
+          <button class="btn ghost sm" id="autoBtn" type="button" title="Use Preferences (trains, coaches, retries) and run automatically">Auto-book</button>
+        </div>
+      </div>
+
+      <div class="card watch" id="watchCard">
+        <label class="tick-row" for="watchToggle">
+          <input type="checkbox" class="tick" id="watchToggle">
+          <span><strong>Keep retrying until seats appear</strong><small>Tick to start watching now: the railway page is reloaded at this interval and booking starts automatically as soon as seats appear. Untick or press Stop to end.</small></span>
+        </label>
+        <div class="watch-row"><span>Refresh page every</span><input type="number" min="3" max="300" data-key="watchEvery" id="watchEvery"><span>seconds</span><span class="small muted" id="watchStatus">Minimum 3 seconds.</span></div>
+      </div>
+
+      <div id="trainList" class="trains" aria-live="polite"></div>
+    </section>
+
+    <!-- ------------------------------ LIVE ------------------------------ -->
+    <section class="view" id="view-live" hidden>
+      <header class="view-head">
+        <h1>Live booking</h1>
+        <p class="muted">Mirrors the run on the railway tab in real time.</p>
+      </header>
+
+      <div class="otp-card" id="otpCard" hidden>
+        <div>
+          <h2>Seats held — enter the code from the SMS</h2>
+          <p>Type it here: it goes straight into the railway page’s OTP boxes and Verify is pressed for you. Payment stays on the railway tab. <span id="otpTimer" class="mono"></span></p>
+          <div class="otp-row">
+            <input id="otpInput" class="otp-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Code" aria-label="OTP code">
+            <button class="btn primary lg" id="otpVerifyBtn" type="button">Verify</button>
+          </div>
+          <p class="status" id="otpStatus"></p>
+        </div>
+        <div class="otp-side">
+          <button class="btn ghost" id="otpResendBtn" type="button">Resend code</button>
+          <button class="btn ghost" id="goOtpBtn" type="button">Use railway tab →</button>
+        </div>
+      </div>
+
+      <div class="hero">
+        <div class="hero-top">
+          <span class="mode" id="liveMode">IDLE</span>
+          <span class="timer" id="liveTimer" hidden></span>
+        </div>
+        <div class="hero-step" id="liveStep">Idle</div>
+        <div class="hero-actions">
+          <button class="btn primary lg" id="livePrimary" type="button" hidden></button>
+          <button class="btn danger" id="liveStop" type="button">Stop</button>
+          <button class="btn ghost" id="liveShowSite" type="button">Show railway tab</button>
+        </div>
+      </div>
+
+      <div class="cols">
+        <div class="card">
+          <h3>Activity</h3>
+          <ol class="timeline" id="liveLog"><li class="muted">Nothing yet.</li></ol>
+        </div>
+        <div class="card">
+          <h3>Last result</h3>
+          <dl class="kv" id="lastRun"><dt class="muted">No run yet.</dt></dl>
+          <button class="btn ghost sm" id="summaryBtn" type="button">Booking summary</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- --------------------------- PASSENGERS --------------------------- -->
+    <section class="view" id="view-pax" hidden>
+      <header class="view-head">
+        <h1>Passengers</h1>
+        <p class="muted">Saved only on this computer. “Fill passenger form” fills the railway’s passenger page — it never submits.</p>
+      </header>
+      <div class="card">
+        <label class="toggle" for="paxAuto"><span><strong>Auto-fill passenger form</strong><small>When the railway page shows its passenger form, the passengers switched on below are filled in by themselves — no click needed. Already-filled boxes are left alone. It never submits.</small></span><input type="checkbox" class="switch" id="paxAuto"></label>
+      </div>
+      <div id="paxCards" class="pax-grid"></div>
+      <div class="actions-row">
+        <button class="btn ghost" id="paxAddBtn" type="button">+ Add passenger</button>
+        <button class="btn ghost" id="paxClearBtn" type="button">Delete all</button>
+        <button class="btn primary" id="paxFillBtn" type="button">Fill passenger form now</button>
+      </div>
+      <p class="small muted" id="paxStatus" role="status"></p>
+    </section>
+
+    <!-- ---------------------------- SETTINGS ---------------------------- -->
+    <section class="view" id="view-settings" hidden>
+      <header class="view-head">
+        <h1>Preferences</h1>
+        <p class="muted">Used by Auto-book and scheduled runs. Shared with the toolbar popup.</p>
+      </header>
+
+      <div class="grid-cards">
+        <div class="card">
+          <h3>Trains &amp; class</h3>
+          <div class="field"><label>1st choice train</label><input data-key="train1" placeholder="Name or number, e.g. 701"></div>
+          <div class="two">
+            <div class="field"><label>2nd choice</label><input data-key="train2"></div>
+            <div class="field"><label>3rd choice</label><input data-key="train3"></div>
+          </div>
+          <div class="two">
+            <div class="field"><label for="class2">Backup class</label><select id="class2" data-key="class2"></select></div>
+            <div class="field"><label for="prefTime">Departure time</label>
+              <select id="prefTime" data-key="timeFilter">
+                <option value="">Any time</option><option value="midnight">Midnight · 00:00–04:59</option>
+                <option value="early">Early · 05:00–07:59</option><option value="morning">Morning · 08:00–11:59</option>
+                <option value="afternoon">Afternoon · 12:00–16:59</option><option value="evening">Evening · 17:00–23:59</option>
+              </select></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Coaches &amp; seats</h3>
+          <div class="field"><label>Preferred coaches</label><input data-key="coaches" placeholder="e.g. CHA, UMO, KA"></div>
+          <label class="toggle"><span><strong>Only these coaches</strong><small>Never fall back to others.</small></span><input type="checkbox" class="switch" data-key="restrictCoaches"></label>
+          <label class="toggle"><span><strong>Allow different coaches</strong><small>Off = all seats together.</small></span><input type="checkbox" class="switch" data-key="splitCoaches"></label>
+          <label class="toggle"><span><strong>Allow partial booking</strong><small>Off: if fewer seats than requested can be held, they are released and the next coach is tried. On: those seats are kept and you continue with fewer.</small></span><input type="checkbox" class="switch" data-key="allowPartial"></label>
+          <div class="seg wide" data-key="seatPref" role="radiogroup" aria-label="Seat preference">
+            <button type="button" data-value="any">Any seat</button><button type="button" data-value="window">Window</button><button type="button" data-value="specific">Specific</button>
+          </div>
+          <div class="two">
+            <div class="field"><label>Seat numbers</label><input data-key="seatNumbers" placeholder="12, 13"></div>
+            <div class="field"><label>If taken</label><select data-key="fallback"><option value="any">Take any free</option><option value="skip">Skip</option></select></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Site prompts</h3>
+          <label class="toggle"><span><strong>Auto-accept service-charge prompt</strong><small>Clicks OKAY on “Additional 20% Service Charge… seats in other coaches released”. You pay the extra charge.</small></span><input type="checkbox" class="switch" data-key="autoAcceptSurcharge"></label>
+          <p class="small muted">Prompts about payment, OTP, login, CAPTCHA or blocks always wait for you.</p>
+        </div>
+
+        <div class="card">
+          <h3>Retries &amp; speed</h3>
+          <div class="two">
+            <div class="field"><label>Attempts (1–50)</label><input data-key="maxTries" type="number" min="1" max="50"></div>
+            <div class="field"><label>Wait between</label>
+              <select data-key="retryEvery"><option value="3">3 s</option><option value="5">5 s</option><option value="10">10 s</option><option value="15">15 s</option><option value="30">30 s</option><option value="60">60 s</option></select></div>
+          </div>
+          <label class="toggle"><span><strong>Refresh train list between attempts</strong><small>Gets fresh availability each try.</small></span><input type="checkbox" class="switch" data-key="refreshBetweenRetries"></label>
+          <div class="seg wide" data-key="speed" role="radiogroup" aria-label="Click speed">
+            <button type="button" data-value="human">Calm</button><button type="button" data-value="fast">Fast</button><button type="button" data-value="max">Max</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Scheduled Auto-book</h3>
+          <div class="two">
+            <div class="field"><label for="startTime">Dhaka time</label><input id="startTime" data-key="startTime" placeholder="08:00:00 PM"></div>
+            <div class="field"><label>&nbsp;</label><button class="btn ghost" id="syncBtn" type="button">Sync clock</button></div>
+          </div>
+          <p class="small muted" id="syncStatus">Clock not synced.</p>
+          <label class="toggle"><span><strong>Refresh train list at start</strong></span><input type="checkbox" class="switch" data-key="reloadAtStart"></label>
+          <label class="toggle"><span><strong>Bring railway tab to front</strong></span><input type="checkbox" class="switch" data-key="focusTab"></label>
+          <button class="btn primary" id="scheduleBtn" type="button">Schedule Auto-book</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<dialog class="modal" id="signinDialog" aria-labelledby="signinTitle">
+  <form method="dialog" id="signinForm" autocomplete="on">
+    <div class="modal-head">
+      <img src="../../icons/icon48.png" alt="" width="36" height="36">
+      <div>
+        <h2 id="signinTitle">Sign in to Bangladesh Railway</h2>
+        <p class="small muted">Uses the official site’s own login, in your railway tab.</p>
+      </div>
+    </div>
+    <div class="field">
+      <label for="loginUser">Mobile number</label>
+      <input id="loginUser" name="username" type="tel" inputmode="numeric" autocomplete="username" placeholder="01XXXXXXXXX" required>
+    </div>
+    <div class="field">
+      <label for="loginPass">Password</label>
+      <div class="pw-wrap">
+        <input id="loginPass" name="password" type="password" autocomplete="current-password" required>
+        <button class="pw-eye" id="pwToggle" type="button" aria-label="Show password" title="Show password">👁</button>
+      </div>
+    </div>
+    <label class="inline-toggle"><input type="checkbox" class="switch" id="rememberUser"> Remember my mobile number on this computer</label>
+    <p class="note">🔒 Your password is typed straight into the railway site’s login form and is never saved, logged or sent anywhere else. Chrome’s password manager can fill it for you.</p>
+    <p class="status" id="signinStatus" role="status" aria-live="polite"></p>
+    <div class="modal-actions">
+      <button class="btn ghost" id="signinSiteBtn" type="button">Use the site instead</button>
+      <span class="grow"></span>
+      <button class="btn ghost" id="signinCancel" type="button">Cancel</button>
+      <button class="btn primary" id="signinSubmit" type="submit">Sign in</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="../shared/selectors.js"></script>
+<script src="../shared/utils.js"></script>
+<script src="../popup/stations.js"></script>
+<script src="../popup/passengers-ui.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
