@@ -34,6 +34,7 @@
         : /\blog ?out\b|\bsign ?out\b|my profile|my account|purchase history/.test(text) ? true : null,
       seatMapOpen: !!(layout && U.visible(layout)),
       otpOpen: Flow.otpOpen(),
+      passengerForm: window.BDR.Passengers.detect(),
       loginForm: Login.hasLoginForm(),
       query: {
         from: params.get("fromcity") || "", to: params.get("tocity") || "",
@@ -93,7 +94,7 @@
     OTP_SUBMIT: (m) => window.BDR.Otp.submit(m.code),
     OTP_RESEND: () => window.BDR.Otp.resend(),
     LOGIN_CANCEL: () => { Login.cancel(); return { ok: true }; },
-    PASSENGERS: (m) => (Array.isArray(m.profiles) ? Passengers.autofill(m.profiles) : { ok: false, note: "Invalid profiles." })
+    PASSENGERS: (m) => (Array.isArray(m.profiles) ? Passengers.autofill(m.profiles, { onlyEmpty: !!m.onlyEmpty }) : { ok: false, note: "Invalid profiles." })
   };
 
   chrome.runtime.onConnect.addListener((port) => {

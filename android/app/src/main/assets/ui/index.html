@@ -150,6 +150,18 @@
       <button type="button" class="fchip" data-value="evening">Evening</button>
       <button type="button" class="fchip" data-value="night">Night</button>
     </div>
+    <div class="card watch" id="watchCard">
+      <label class="tick-row" for="watchToggle">
+        <input type="checkbox" class="tick" id="watchToggle">
+        <span><b>Keep retrying until seats appear</b><small>Refreshes the train list every few seconds and books as soon as seats show up. Untick or press Stop to end.</small></span>
+      </label>
+      <div class="watch-row">
+        <span>Refresh every</span>
+        <input type="number" min="3" max="300" data-key="watchEvery" id="watchEvery" inputmode="numeric">
+        <span>seconds</span>
+      </div>
+      <p class="small muted" id="watchStatus">Minimum 3 seconds.</p>
+    </div>
     <div class="list" id="trainList"></div>
     <div class="spacer tall"></div>
     <button class="fab" type="button" id="autoBtn"><svg><use href="#i-bolt"/></svg>Auto-book best</button>
@@ -209,15 +221,15 @@
       <span class="circle-btn placeholder"></span>
     </header>
     <p class="page-sub">Saved on this phone only. Used to fill the railway’s passenger form.</p>
-    <div class="seg big" id="paxCount" role="radiogroup" aria-label="Number of passengers">
-      <button type="button" data-value="1">1</button><button type="button" data-value="2">2</button>
-      <button type="button" data-value="3">3</button><button type="button" data-value="4">4</button>
+    <div class="card">
+      <label class="toggle" for="paxAuto">Auto-fill passenger form<small>When the railway page shows its passenger form, the passengers switched on below are filled in by themselves — no tap needed. Already-filled boxes are left alone. It never submits.</small><input type="checkbox" class="switch" id="paxAuto"></label>
     </div>
     <div id="paxCards"></div>
+    <button class="btn soft block add-pax" type="button" id="paxAddBtn">+ Add passenger</button>
     <div class="card">
-      <button class="btn primary block lg" type="button" id="paxFillBtn">Fill passenger form</button>
-      <p class="small muted" id="paxStatus">Fills the form only — never submits it. Check every value.</p>
-      <button class="link danger-text" type="button" id="paxClearBtn">Delete saved passengers</button>
+      <button class="btn primary block lg" type="button" id="paxFillBtn">Fill passenger form now</button>
+      <p class="small muted" id="paxStatus">Uses the passengers switched on (up to 4). Fills only — never submits. Check every value.</p>
+      <button class="link danger-text" type="button" id="paxClearBtn">Delete all saved passengers</button>
     </div>
     <div class="spacer"></div>
   </section>
@@ -257,7 +269,8 @@
       <div class="field">If preferred seats are gone
         <div class="seg" data-key="fallback"><button type="button" data-value="any">Take any seats</button><button type="button" data-value="skip">Skip the coach</button></div>
       </div>
-      <label class="toggle">Split across coaches if needed<input type="checkbox" class="switch" data-key="splitCoaches"></label>
+      <label class="toggle">Split across coaches if needed<small>Allow seats from more than one coach. Off keeps seats together in one coach.</small><input type="checkbox" class="switch" data-key="splitCoaches"></label>
+      <label class="toggle">Allow partial booking<small>Off: if fewer seats than asked can be held, they’re released and the next coach is tried. On: those seats are kept and you continue with fewer.</small><input type="checkbox" class="switch" data-key="allowPartial"></label>
       <label class="toggle">Auto-accept the coach service-charge prompt<small>Off by default. Prompts about payment, OTP or blocks always pause.</small><input type="checkbox" class="switch" data-key="autoAcceptSurcharge"></label>
     </div>
 
@@ -268,6 +281,7 @@
         <label class="field">Attempts<input type="number" min="1" max="50" data-key="maxTries" inputmode="numeric"></label>
         <label class="field">Seconds between<input type="number" min="3" max="60" data-key="retryEvery" inputmode="numeric"></label>
       </div>
+      <label class="field">Keep-retrying refresh (seconds)<small>Used by “Keep retrying until seats appear” on the Trains screen. Minimum 3.</small><input type="number" min="3" max="300" data-key="watchEvery" inputmode="numeric"></label>
       <label class="toggle">Refresh the train list between attempts<input type="checkbox" class="switch" data-key="refreshBetweenRetries"></label>
       <label class="toggle">Refresh at the scheduled second<input type="checkbox" class="switch" data-key="reloadAtStart"></label>
       <div class="field">Click speed

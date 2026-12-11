@@ -353,6 +353,7 @@ async def main():
 
         # F. passengers fill
         await app.click("#tabbar [data-go=pax]")
+        await app.click("#paxAddBtn")
         await app.fill("[data-pax='0:name']", "Test Passenger"); await app.fill("[data-pax='0:age']", "30")
         await app.dispatch_event("[data-pax='0:age']", "change"); await asyncio.sleep(0.3)
         saved = nat.store.get("passengerProfiles")
@@ -407,6 +408,71 @@ async def main():
         ok = await until(app, "document.getElementById('toast').textContent.includes('Signed in')", 15)
         check("K auto-passed check signs in without showing the site", ok and nat.view in (None, "showApp"), f"view={nat.view}")
         cfg.pop("autopass")
+
+        # helper: set booking fields straight into the app's storage
+        async def set_booking(**kw):
+            nat.store["booking"] = {**nat.store["booking"], **kw}
+            nat.changed({"booking": {"newValue": nat.store["booking"]}})
+            await asyncio.sleep(0.4)
+        async def open_results():
+            await site.goto(SITE + "/booking/train/search?fromcity=Dhaka&tocity=Chattogram&doj=12-Dec-2026&class=SNIGDHA")
+            await until(app, "document.querySelectorAll('#trainList .ticket').length === 2", 10)
+
+        # N. partial booking: 4 seats asked, best coach has 2
+        cfg.update(avail=3, coaches={"CHA": [1, 1, 0, 0, 0, 0, 0, 0], "KA": [1, 0, 0, 0, 0, 0, 0, 0]})
+        await set_booking(seats=4, dryRun=True, allowPartial=False, train1="", class1="SNIGDHA", speed="max", maxTries=1)
+        await open_results()
+        await app.click("#tabbar [data-go=trains]")
+        await app.click("#autoBtn")
+        off_ok = await until(app, "/No seats after/.test(document.getElementById('liveStep').textContent + ' ' + document.getElementById('liveLog').textContent)", 20)
+        await set_booking(allowPartial=True)
+        await open_results()
+        await app.click("#tabbar [data-go=trains]")
+        await app.click("#autoBtn")
+        on_ok = await until(app, "document.getElementById('liveStep').textContent === 'Dry-run complete'", 25)
+        last = nat.store.get("lastRun") or {}
+        check("N partial booking: off moves on, on keeps the 2 of 4 seats", off_ok and on_ok and last.get("partial") == "2 of 4",
+              f"off-gave-up={off_ok} on-done={on_ok} seats={last.get('seats')} partial={last.get('partial')}")
+        cfg.pop("coaches"); await app.evaluate("document.getElementById('liveStop').click()")
+        await asyncio.sleep(0.6)
+
+        # O. keep retrying until seats appear (seats show on the 3rd load)
+        cfg.update(avail=6, availAfter=2)
+        await set_booking(seats=1, allowPartial=False, watchEvery=3)
+        await open_results()
+        await site.evaluate("sessionStorage.__loads = 1")
+        await app.click("#tabbar [data-go=trains]")
+        await app.check("#watchToggle")
+        watching = await until(app, "/Watching for seats/.test(document.getElementById('watchStatus').textContent)", 10)
+        await app.screenshot(path=os.path.join(OUT, "15_watching.png"), full_page=True)
+        found = await until(app, "document.getElementById('liveStep').textContent === 'Dry-run complete'", 40)
+        loads = await site.evaluate("sessionStorage.__loads")
+        unticked = await until(app, "!document.getElementById('watchToggle').checked", 6)
+        check("O keep retrying: refreshes until seats appear, then books and unticks", watching and found and unticked,
+              f"watching={watching} booked={found} page-loads={loads} unticked={unticked}")
+        cfg.pop("availAfter")
+        await app.evaluate("document.getElementById('liveStop').click()"); await asyncio.sleep(0.6)
+
+        # P. passenger auto-fill: switched-on passenger goes into the empty block only
+        nat.store["passengerProfiles"] = [{"name": "Rahim Uddin", "age": "34", "gender": "Male", "use": True},
+                                          {"name": "Not Me", "age": "50", "use": False}]
+        await app.click("#tabbar [data-go=pax]")
+        await app.evaluate("location.reload()"); await asyncio.sleep(1.5)
+        await until(app, "document.getElementById('connTitle').textContent.includes('connected')", 10)
+        await app.click("#tabbar [data-go=pax]")
+        await app.check("#paxAuto"); await asyncio.sleep(0.4)
+        await app.screenshot(path=os.path.join(OUT, "16_pax_list.png"), full_page=True)
+        await set_booking(dryRun=False, seats=1)
+        await open_results()
+        await app.click("#tabbar [data-go=trains]")
+        await app.click("#trainList .ticket:nth-child(1) .cls .btn")
+        await until(app, "!document.getElementById('livePrimary').hidden", 15)
+        await app.click("#livePrimary")
+        await until(app, "!document.getElementById('otpCard').hidden", 15)
+        await app.fill("#otpInput", "1234")
+        filled = await until(site, "document.getElementById('p2n').value === 'Rahim Uddin'", 12)
+        vals = await site.evaluate("[p1n.value, p1a.value, p2n.value, p2a.value, p2g.value]")
+        check("P auto-fill puts switched-on passengers into empty blocks only", filled and vals == ["Account Holder", "", "Rahim Uddin", "34", "Male"], str(vals))
 
         real_errs = [e for e in errs if "favicon" not in e]
         check("H no script errors", not real_errs, "; ".join(real_errs)[:600])

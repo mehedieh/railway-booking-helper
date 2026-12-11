@@ -210,7 +210,10 @@
     maxTries: 30, retryEvery: 5, speed: "fast",
     refreshBetweenRetries: true, reloadAtStart: true, focusTab: true,
     dryRun: true,
-    autoAcceptSurcharge: false
+    autoAcceptSurcharge: false,
+    allowPartial: false,   // keep fewer seats than asked instead of moving on
+    watch: false,          // "keep retrying until seats appear" (set per run, never saved on)
+    watchEvery: 5          // seconds between page refreshes while watching (min 3)
   });
 
   const oneOf = (v, list, dflt) => (list.includes(v) ? v : dflt);
@@ -247,7 +250,10 @@
       reloadAtStart: b.reloadAtStart === undefined ? D.reloadAtStart : !!b.reloadAtStart,
       focusTab: b.focusTab === undefined ? D.focusTab : !!b.focusTab,
       dryRun: b.dryRun === undefined ? D.dryRun : !!b.dryRun,
-      autoAcceptSurcharge: !!b.autoAcceptSurcharge
+      autoAcceptSurcharge: !!b.autoAcceptSurcharge,
+      allowPartial: !!b.allowPartial,
+      watch: !!b.watch,
+      watchEvery: clamp(parseInt(b.watchEvery, 10) || D.watchEvery, 3, 300)
     };
   }
 

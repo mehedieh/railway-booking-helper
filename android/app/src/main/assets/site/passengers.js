@@ -46,13 +46,44 @@
       || null;
   }
 
-  function autofill(profiles) {
+  const fillable = () => [...document.querySelectorAll("input:not([type=hidden]):not([type=password]), select, textarea")]
+    .filter((el) => !el.disabled && !el.readOnly && el.getClientRects().length &&
+      !el.closest("#bdrail-helper-overlay") && !/otp|captcha/i.test(el.className + " " + el.name + " " + el.id));
+  const isEmpty = (el) => el.tagName === "SELECT" ? (!el.value || el.selectedIndex <= 0) : !String(el.value || "").trim();
+
+  /** Passenger-name boxes on the page: how many, and how many are still empty. */
+  function detect() {
+    const names = fillable().filter((el) => el.tagName !== "SELECT" && PATTERNS.name.test(labelText(el)));
+    return { slots: names.length, empty: names.filter(isEmpty).length };
+  }
+
+  /**
+   * opts.onlyEmpty: leave anything already filled (e.g. the account holder the
+   * site pre-fills as passenger 1) and put the profiles into the empty blocks.
+   */
+  function autofill(profiles, opts = {}) {
     if (!Array.isArray(profiles) || profiles.length < 1 || profiles.length > 4) {
       return { ok: false, note: "Provide between one and four passenger profiles." };
     }
-    const controls = [...document.querySelectorAll("input:not([type=hidden]):not([type=password]), select, textarea")]
-      .filter((el) => !el.disabled && !el.readOnly && el.getClientRects().length &&
-        !el.closest("#bdrail-helper-overlay") && !/otp|captcha/i.test(el.className + " " + el.name + " " + el.id));
+    let controls = fillable();
+    if (opts.onlyEmpty) {
+      // Skip whole passenger blocks whose name is already filled in.
+      const names = controls.filter((el) => el.tagName !== "SELECT" && PATTERNS.name.test(labelText(el)));
+      const taken = names.filter((el) => !isEmpty(el));
+      if (taken.length) {
+        const blocks = names.map((el, i) => ({ el, next: names[i + 1] || null }));
+        const skip = new Set();
+        for (const { el, next } of blocks) {
+          if (isEmpty(el)) continue;
+          controls.forEach((c) => {
+            const afterStart = el === c || (el.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING);
+            const beforeNext = !next || (next.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_PRECEDING);
+            if (afterStart && beforeNext) skip.add(c);
+          });
+        }
+        controls = controls.filter((c) => !skip.has(c));
+      }
+    }
     const used = new Set();
     const missing = [];
     let filled = 0;
@@ -82,5 +113,5 @@
     return { ok: filled > 0, note: filled ? `Filled ${filled} field(s).${tail}` : `No matching passenger fields found.${tail}` };
   }
 
-  window.BDR.Passengers = Object.freeze({ autofill });
+  window.BDR.Passengers = Object.freeze({ autofill, detect });
 })();

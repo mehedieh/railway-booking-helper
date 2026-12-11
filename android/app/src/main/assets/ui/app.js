@@ -35,6 +35,7 @@
     arming: false,
     armNavAt: 0,
     attn: null,
+    watch: null,          // { since, lostAt, idleAt, restarts } while "keep retrying" is ticked
     login: null           // { wasOnResults, status } while waiting for the human check
   };
 
@@ -141,6 +142,7 @@
     // Signed in while we waited for the human check (the page may have reloaded).
     const page = pageNow();
     if (S.login && page && !page.loginForm && !page.path.toLowerCase().includes("/login")) signedIn();
+    maybeAutoFill();
     renderConn();
     renderTrains();
     renderLive();
@@ -331,6 +333,7 @@
     if (S.login) Native.call("siteStatus", { text: S.login.status });
     else Native.call("siteStatus", { text: `${p.mode === "IDLE" ? "Helper attached" : p.mode === "DRY-RUN" ? "Practice" : "Live"} · ${p.step}${p.timer ? ` · ${p.timer.value}` : ""}` });
     if (S.lastRunning !== running) { S.lastRunning = running; renderTrains(); }
+    renderWatch();
     updateAwake();
   }
 
@@ -367,7 +370,7 @@
     const bottom = el("div", "pass-white");
     const kv = el("div", "kv");
     const cell = (k, v, right) => { const d = el("div", right ? "r" : ""); d.append(el("small", "", k), el("b", "", v || "—")); return d; };
-    kv.append(cell("Class", r.cls), cell("Coach", r.coach, true), cell("Seats", String((r.seats || []).length || "—")),
+    kv.append(cell("Class", r.cls), cell("Coach", r.coach, true), cell("Seats", r.partial ? `${r.partial} (partial)` : String((r.seats || []).length || "—")),
       cell("Service charge", r.surcharge ? `${r.surcharge} accepted` : "None", true));
     const seats = el("div", "seat-grid");
     (r.seats || []).forEach((x) => seats.append(el("span", "seat", x)));
@@ -522,6 +525,7 @@
   }
 
   async function stopAll() {
+    if (S.watch) await stopWatch(true);
     const page = pageNow();
     const p = S.panel || {};
     const holding = (page && (page.otpOpen || page.seatMapOpen)) || /handed over|otp|seats selected|confirm|continu/i.test(p.step || "");
@@ -794,8 +798,10 @@
     }
   }
 
-  // ---- passengers ----
+  // ---- passengers: saved list, each with an on/off switch; optional auto-fill ----
   const PAX_KEY = "passengerProfiles";
+  const PAX_AUTO_KEY = "paxAutoFill";
+  const PAX_MAX = 10;
   const PAX_FIELDS = [
     { key: "name", label: "Full name", type: "text", wide: true, placeholder: "As on your ID" },
     { key: "passengerType", label: "Type", options: [["adult", "Adult"], ["child", "Child"]] },
@@ -805,22 +811,30 @@
     { key: "idType", label: "ID type", options: [["", "—"], ["NID", "NID"], ["Birth Registration", "Birth Registration"], ["Passport", "Passport"]] },
     { key: "idNumber", label: "ID number", type: "text" }
   ];
-  const pax = { count: 1, list: [] };
+  const pax = { list: [], auto: false, filledKey: null };
   const paxStatus = (t) => { $("paxStatus").textContent = t; };
+  const paxSelected = () => pax.list.filter((p) => p.use !== false && String(p.name || "").trim());
+
   function paxRead() {
     document.querySelectorAll("[data-pax]").forEach((f) => {
       const [i, k] = f.dataset.pax.split(":");
-      pax.list[i] = pax.list[i] || {};
-      pax.list[i][k] = f.value.trim();
+      if (!pax.list[i]) return;
+      pax.list[i][k] = f.type === "checkbox" ? f.checked : f.value.trim();
     });
   }
   function paxRender() {
     const host = $("paxCards");
     host.replaceChildren();
-    for (let i = 0; i < pax.count; i++) {
-      const p = pax.list[i] || {};
-      const card = el("section", "card pax");
-      card.append(el("h3", "", `Passenger ${i + 1}`));
+    pax.list.forEach((p, i) => {
+      const card = el("section", `card pax${p.use === false ? " off" : ""}`);
+      const head = el("div", "pax-head");
+      const use = el("input"); use.type = "checkbox"; use.className = "switch"; use.checked = p.use !== false;
+      use.dataset.pax = `${i}:use`; use.setAttribute("aria-label", `Use passenger ${i + 1}`);
+      use.addEventListener("change", () => { paxSave(); paxRender(); });
+      const del = el("button", "pax-del", "×"); del.type = "button"; del.setAttribute("aria-label", `Delete passenger ${i + 1}`);
+      del.onclick = () => { paxRead(); pax.list.splice(i, 1); paxRender(); paxSave(); };
+      head.append(el("h3", "", String(p.name || "").trim() || `Passenger ${i + 1}`), el("span", "use", p.use === false ? "Off" : "Auto-fill"), use, del);
+      card.append(head);
       const grid = el("div", "grid2");
       for (const f of PAX_FIELDS) {
         const wrap = el("label", "field", f.label);
@@ -830,14 +844,19 @@
         else { input = el("input"); input.type = f.type; input.autocomplete = "off"; if (f.placeholder) input.placeholder = f.placeholder; if (f.type === "number") { input.min = 1; input.max = 120; input.inputMode = "numeric"; } }
         input.dataset.pax = `${i}:${f.key}`;
         input.value = p[f.key] ?? (f.key === "passengerType" ? "adult" : "");
-        input.addEventListener("change", paxSave);
+        input.addEventListener("change", () => { paxSave(); if (f.key === "name") head.querySelector("h3").textContent = input.value.trim() || `Passenger ${i + 1}`; });
         wrap.append(input);
         grid.append(wrap);
       }
       card.append(grid);
       host.append(card);
+    });
+    if (!pax.list.length) {
+      const empty = el("div", "card"); empty.append(el("p", "small muted", "No saved passengers yet. Add the people you usually travel with."));
+      host.append(empty);
     }
-    setSeg($("paxCount"), pax.count);
+    $("paxAddBtn").disabled = pax.list.length >= PAX_MAX;
+    $("paxAuto").checked = pax.auto;
   }
   function paxValidate(list) {
     for (const [i, p] of list.entries()) {
@@ -848,40 +867,128 @@
   }
   async function paxSave() {
     paxRead();
-    const list = pax.list.slice(0, pax.count);
-    const err = paxValidate(list);
+    const err = paxValidate(pax.list);
     if (err) { paxStatus(err); return false; }
-    await Native.storage.set({ [PAX_KEY]: list });
-    paxStatus("Saved on this phone.");
+    await Native.storage.set({ [PAX_KEY]: pax.list });
+    const n = paxSelected().length;
+    paxStatus(n > 4 ? `${n} passengers are switched on — only the first 4 are used.` : `Saved on this phone. ${n} switched on for filling.`);
     return true;
   }
-  async function paxFill() {
-    if (!(await paxSave())) return;
-    const list = pax.list.slice(0, pax.count);
-    if (list.some((p) => !p.name)) return paxStatus("Enter a full name for every passenger.");
-    const reply = await cmd("PASSENGERS", { profiles: list });
-    paxStatus(reply.note || "No passenger fields found — open the passenger-details page first.");
-    if (reply.ok) showSite();
+  /** Fill the railway form. auto=true: only empty passenger blocks, triggered by the page. */
+  async function paxFill(auto = false) {
+    if (!(await paxSave())) return null;
+    const page = pageNow();
+    let list = paxSelected();
+    if (!list.length) { if (!auto) paxStatus("Switch on at least one passenger with a full name."); return null; }
+    if (auto && page && page.passengerForm) list = list.slice(0, Math.max(1, page.passengerForm.empty));
+    const reply = await cmd("PASSENGERS", { profiles: list.slice(0, 4), onlyEmpty: auto });
+    const note = reply.note || "No passenger fields found — open the passenger-details page first.";
+    paxStatus(note);
+    if (auto) {
+      toast(reply.ok ? `Passenger form auto-filled. ${note}` : `Auto-fill: ${note}`, reply.ok ? "ok" : "error");
+      if (reply.ok) Native.call("notify", { title: "Passenger form filled", message: "Check every value on the railway page before you continue." });
+    } else if (reply.ok) showSite();
+    return reply;
+  }
+  /** Called on every page update: fill once per passenger page when auto-fill is on. */
+  function maybeAutoFill() {
+    const page = pageNow();
+    if (!pax.auto || !page || !page.passengerForm) return;
+    const f = page.passengerForm;
+    if (!f.slots || !f.empty || page.loginForm || page.onResults || page.otpOpen) return;
+    const key = `${page.url}#${f.slots}`;
+    if (pax.filledKey === key) return;
+    pax.filledKey = key;
+    setTimeout(() => paxFill(true), 400); // let the site finish drawing the form
   }
   async function paxInit() {
-    const data = await Native.storage.get(PAX_KEY);
-    pax.list = Array.isArray(data[PAX_KEY]) ? data[PAX_KEY].slice(0, 4).map((p) => (p && typeof p === "object" ? p : {})) : [];
-    pax.count = Math.max(1, Math.min(4, pax.list.length || 1));
+    const data = await Native.storage.get([PAX_KEY, PAX_AUTO_KEY]);
+    pax.list = Array.isArray(data[PAX_KEY]) ? data[PAX_KEY].slice(0, PAX_MAX).map((p) => (p && typeof p === "object" ? p : {})) : [];
+    pax.auto = !!data[PAX_AUTO_KEY];
     paxRender();
-    $("paxCount").addEventListener("click", (e) => {
-      const b = e.target.closest("button[data-value]");
-      if (!b) return;
-      paxRead();
-      pax.count = Number(b.dataset.value);
-      paxRender();
-      paxSave();
+    $("paxAuto").addEventListener("change", async () => {
+      pax.auto = $("paxAuto").checked;
+      pax.filledKey = null;
+      await Native.storage.set({ [PAX_AUTO_KEY]: pax.auto });
+      toast(pax.auto ? "Auto-fill on: the passenger form fills itself when it appears." : "Auto-fill off.", "ok");
+      maybeAutoFill();
     });
-    $("paxFillBtn").addEventListener("click", paxFill);
+    $("paxAddBtn").addEventListener("click", () => {
+      paxRead();
+      if (pax.list.length >= PAX_MAX) return;
+      pax.list.push({ use: true, passengerType: "adult" });
+      paxRender();
+      const inputs = $("paxCards").querySelectorAll("[data-pax$=':name']");
+      if (inputs.length) inputs[inputs.length - 1].focus();
+    });
+    $("paxFillBtn").addEventListener("click", () => paxFill(false));
     $("paxClearBtn").addEventListener("click", async () => {
+      if (!window.confirm("Delete all saved passengers from this phone?")) return;
       await Native.storage.remove(PAX_KEY);
-      pax.list = []; pax.count = 1; paxRender();
+      pax.list = []; paxRender();
       paxStatus("Saved passengers deleted.");
     });
+  }
+
+  // ---- keep retrying until seats appear ----
+  const WATCH_DONE = /^(Dry-run complete|Confirm to continue|Handed over|OTP|Stopped|Purchase cancelled|Error|Continuing|Selecting seats|Checking coaches|Opening)/i;
+  async function startWatch() {
+    await saveNow();
+    const b = S.booking;
+    if (!requireFields(b, ["from", "to", "date", "class1"])) { $("watchToggle").checked = false; return; }
+    if (S.site && S.site.run && S.site.run.running) { $("watchToggle").checked = false; return toast("A booking is already running.", "error"); }
+    S.watch = { since: Date.now(), lostAt: 0, idleAt: 0, restarts: 0 };
+    renderWatch();
+    let page = pageNow();
+    if (!(page && page.onResults)) {
+      S.connected = false;
+      await Native.call("navigate", { url: U.searchUrl(b) });
+      page = await waitPage((p) => p.onResults, 25000);
+    }
+    if (!S.watch) return; // unticked meanwhile
+    if (!page) { $("watchToggle").checked = false; S.watch = null; renderWatch(); return toast("The train list didn’t load. Check you’re signed in, then try again.", "error"); }
+    const r = await cmd("START", { booking: { ...b, watch: true } });
+    if (!r.ok) { S.watch = null; $("watchToggle").checked = false; renderWatch(); return toast(r.note || "Could not start watching.", "error"); }
+    toast(`Watching: refreshing every ${b.watchEvery} s until seats appear.`, "ok");
+  }
+  async function stopWatch(silent) {
+    if (!S.watch) return;
+    S.watch = null;
+    renderWatch();
+    const run = (S.site && S.site.run) || {};
+    const p = S.panel || {};
+    if (run.running && /^(Watching|Waiting|Refreshing)/i.test(p.step || "")) await cmd("STOP");
+    if (!silent) toast("Stopped watching.", "ok");
+  }
+  function renderWatch() {
+    const on = !!S.watch;
+    $("watchToggle").checked = on;
+    $("watchCard").classList.toggle("on", on);
+    const p = S.panel || {};
+    $("watchStatus").textContent = on
+      ? `${/^Watching/.test(p.step || "") ? p.step : "Starting…"}${p.timer && /CHECK/.test(p.timer.label) ? ` · next in ${p.timer.value}` : ""}`
+      : "Minimum 3 seconds. Uses your Home search, class and seat count.";
+  }
+  /** Keeps a watch alive across page reloads that fail, and ends it when booking takes over. */
+  function watchTick() {
+    const w = S.watch;
+    if (!w) return;
+    const now = Date.now();
+    const run = (S.site && S.site.run) || {};
+    const step = (S.panel && S.panel.step) || "";
+    if (!S.connected) {
+      if (!w.lostAt) w.lostAt = now;
+      if (now - w.lostAt > 20000) { w.lostAt = now; Native.call("reloadSite"); } // the refresh failed to load
+      return;
+    }
+    w.lostAt = 0;
+    if (run.running) { w.idleAt = 0; return; }
+    if (WATCH_DONE.test(step) && now - w.since > 3000) { S.watch = null; renderWatch(); return; } // seats found / stopped
+    if (!w.idleAt) w.idleAt = now;
+    if (now - w.idleAt > 8000 && w.restarts < 50) { // the page came back without resuming: start again
+      w.idleAt = now; w.restarts++;
+      cmd("START", { booking: { ...S.booking, watch: true } });
+    }
   }
 
   // ================================================================ init
@@ -896,6 +1003,7 @@
       $("clockPill").textContent = U.fmtClockDhaka12(Date.now() + off, false);
     }, 250);
     setInterval(tick, 500);
+    setInterval(watchTick, 1000);
   }
 
   async function init() {
@@ -935,6 +1043,7 @@
     $("timeFilter").addEventListener("click", (e) => { const b = e.target.closest("button[data-value]"); if (b) setFilter(b.dataset.value); });
     $("refreshBtn").addEventListener("click", () => { S.connected = false; Native.call("reloadSite"); renderTrains(); });
     $("autoBtn").addEventListener("click", autoBook);
+    $("watchToggle").addEventListener("change", () => ($("watchToggle").checked ? startWatch() : stopWatch()));
 
     $("livePrimary").addEventListener("click", async () => {
       $("livePrimary").hidden = true;

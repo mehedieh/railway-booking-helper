@@ -523,7 +523,9 @@
           if (locked.length) { chosen = chosen.concat(locked); usedCoaches.push(coach.name); }
         } finally { stopWatch(); }
       }
-      if (chosen.length < n) {
+      if (chosen.length < n && chosen.length && b.allowPartial) {
+        O.log(`Only ${chosen.length}/${n} seats across coaches — keeping them (partial booking is on).`, "warn");
+      } else if (chosen.length < n) {
         O.log(`Only ${chosen.length}/${n} seats even across coaches. Releasing and moving on.`, "warn");
         await releaseSeats(layout, chosen);
         await closePanel(layout);
@@ -540,9 +542,30 @@
           if (!plan) { O.log(`${coach.name}: your preferred seats are gone.`, "warn"); continue; }
           const locked = await lockSeats(layout, plan, n);
           if (locked.length >= n) { chosen = locked; usedCoaches.push(coach.name); break; }
+          if (locked.length && b.allowPartial) {
+            O.log(`${coach.name}: only ${locked.length}/${n} could be held — keeping them (partial booking is on).`, "warn");
+            chosen = locked; usedCoaches.push(coach.name); break;
+          }
           O.log(`${coach.name}: only ${locked.length}/${n} locked. Releasing, next coach.`, "warn");
           await releaseSeats(layout, locked);
         } finally { stopWatch(); }
+      }
+      // Partial booking: no coach had all n seats, so take the most a single coach can give.
+      if (!chosen.length && b.allowPartial) {
+        const best = [...withSeats].sort((x, y) => y.available - x.available)[0];
+        if (best && (await switchToCoach(layout, sel, best))) {
+          const stopWatch = watchSeatHold(layout);
+          try {
+            const plan = planSeats(scanSeats(layout), n, b, true);
+            if (plan && plan.length) {
+              const locked = await lockSeats(layout, plan, plan.length);
+              if (locked.length) {
+                chosen = locked; usedCoaches.push(best.name);
+                O.log(`Partial booking: holding ${locked.length} of ${n} seat(s) in ${best.name}.`, "warn");
+              }
+            }
+          } finally { stopWatch(); }
+        }
       }
       if (!chosen.length) { O.log(`No single coach could give ${n} seat(s).`, "warn"); await closePanel(layout); return "skip"; }
     }
@@ -551,7 +574,9 @@
       .map((tr) => [...tr.children].map((td) => td.textContent.trim()).filter(Boolean).join(" | "));
     const summary = { train: trainLabel(card), cls: cand.cls, coach: usedCoaches.join(" + "), seats: chosen, details,
       surcharge: run.surcharge || (P && P.acceptCount > run.acceptsAtStart && P.lastPct ? `${P.lastPct}%` : null) };
-    O.log(`Coach ${summary.coach}: ${chosen.join(", ")}`, "ok");
+    if (chosen.length < n) summary.partial = `${chosen.length} of ${n}`;
+    if (b.watch) O.log("Watching ended: seats found.", "ok");
+    O.log(`Coach ${summary.coach}: ${chosen.join(", ")}${summary.partial ? ` (${summary.partial} seats)` : ""}`, "ok");
     if (details.length) O.log(details.join(" ; "));
 
     ensureBoarding(layout, b);
@@ -562,7 +587,7 @@
     if (b.dryRun) {
       O.step("Dry-run complete");
       O.log("Dry-run: seats are selected and I stopped before CONTINUE PURCHASE.", "ok");
-      O.attention("BD Rail: dry-run finished", `Seats ${chosen.join(", ")} selected (coach ${summary.coach}).`);
+      O.attention("BD Rail: dry-run finished", `Seats ${chosen.join(", ")} selected (coach ${summary.coach})${summary.partial ? ` — ${summary.partial} seats` : ""}.`);
       O.offer("Continue purchase for real", () => goLive(cont, summary));
       return "done";
     }
@@ -570,7 +595,7 @@
     // LIVE: one explicit confirmation before advancing to OTP.
     O.step("Confirm to continue");
     O.log("Seats selected. Check them, then press “Confirm & continue” (or press CONTINUE PURCHASE on the page).", "warn");
-    O.attention("BD Rail: seats selected — confirm", `Seats ${chosen.join(", ")} in ${summary.coach}. Confirm to continue.`);
+    O.attention("BD Rail: seats selected — confirm", `Seats ${chosen.join(", ")} in ${summary.coach}${summary.partial ? ` (${summary.partial} — partial)` : ""}. Confirm to continue.`);
     let confirmed = false;
     O.offer("Confirm & continue", () => { confirmed = true; });
     while (!confirmed && !otpVisible()) { check(); await autoAccept(); await U.sleep(200); }
@@ -580,13 +605,13 @@
   }
 
   // ================================================================ retries
-  async function waitRetry(seconds) {
-    O.step("Waiting to retry");
+  async function waitRetry(seconds, label = "NEXT TRY") {
+    if (label === "NEXT TRY") O.step("Waiting to retry");
     const end = Date.now() + seconds * 1000;
     while (Date.now() < end) {
       check();
       await guard();
-      O.timer("NEXT TRY", U.fmtDuration(end - Date.now()));
+      O.timer(label, U.fmtDuration(end - Date.now()));
       await U.sleep(250);
     }
     O.timer(null);
@@ -643,18 +668,23 @@
 
     if (opts.reloadFirst) await reloadFor(firstAttempt);
 
-    for (let attempt = firstAttempt; attempt <= b.maxTries; attempt++) {
+    // Watch mode: refresh the whole page every b.watchEvery seconds until seats appear.
+    const watching = !!b.watch;
+    const maxTries = watching ? Infinity : b.maxTries;
+    if (watching && !opts.resumed) O.log(`Watching for seats: refreshing every ${b.watchEvery} s until they appear. Stop to end.`, "ok");
+
+    for (let attempt = firstAttempt; attempt <= maxTries; attempt++) {
       check();
       const first = attempt === firstAttempt;
-      O.step(b.maxTries > 1 ? `Attempt ${attempt} of ${b.maxTries}` : "Finding your train");
+      O.step(watching ? `Watching for seats · check ${attempt}` : b.maxTries > 1 ? `Attempt ${attempt} of ${b.maxTries}` : "Finding your train");
       if (!first) {
-        if (b.refreshBetweenRetries) await reloadFor(attempt);
+        if (watching || b.refreshBetweenRetries) await reloadFor(attempt);
         if (!(await sessionCheck())) continue;
       }
 
       const rows = await until(() => document.querySelector(SITE.results.classRow), first ? 15_000 : 6000);
       if (!rows) {
-        if (attempt === 1) return finish("No train list on this page. Use “Open search page”, wait for trains to load, then Start.", "error");
+        if (attempt === 1 && !watching) return finish("No train list on this page. Use “Open search page”, wait for trains to load, then Start.", "error");
         O.log("Train list not visible this time.", "warn");
       }
 
@@ -674,24 +704,32 @@
         for (const cls of classes) {
           const info = classInfo(card, cls);
           if (!info || !info.canBook) continue;
-          if (info.seats !== null && info.seats < n) continue;
-          candidates.push({ train, card, cls, seats: info.seats ?? -1 });
+          if (info.seats !== null && info.seats < n && !(b.allowPartial && info.seats > 0)) continue;
+          candidates.push({ train, card, cls, seats: info.seats ?? -1, full: info.seats === null || info.seats >= n });
         }
       }
       if (!trains.length) candidates.sort((x, y) => y.seats - x.seats);
+      // With partial booking on, still try every option that has all the seats first.
+      if (b.allowPartial) candidates.sort((x, y) => Number(y.full) - Number(x.full));
       if (bucket && first) {
         O.log(`Time filter ${bucket.label}: ${offTime} outside the window${unknownTime ? `, ${unknownTime} unreadable (skipped)` : ""}.`,
           unknownTime && !candidates.length ? "warn" : "info");
       }
 
+      if (watching && candidates.length) {
+        O.log(`Seats appeared on check ${attempt}!`, "ok");
+        O.attention("BD Rail: seats appeared", "Booking them now.");
+      }
       for (const cand of candidates) {
         check();
         if ((await tryCandidate(cand, b, n)) === "done") return;
       }
 
-      if (attempt < b.maxTries) {
-        O.log(candidates.length ? `Attempt ${attempt}: every option was skipped.` : `Attempt ${attempt}: no bookable seats yet.`, "warn");
-        await waitRetry(b.retryEvery);
+      if (attempt < maxTries) {
+        if (!watching || attempt % 10 === 1 || candidates.length) {
+          O.log(candidates.length ? `${watching ? "Check" : "Attempt"} ${attempt}: every option was skipped.` : `${watching ? "Check" : "Attempt"} ${attempt}: no bookable seats yet.`, watching ? "info" : "warn");
+        }
+        await waitRetry(watching ? b.watchEvery : b.retryEvery, watching ? "NEXT CHECK" : "NEXT TRY");
       }
     }
     finish(`No seats after ${b.maxTries} attempt(s).`, "warn");

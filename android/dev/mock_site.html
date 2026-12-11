@@ -2,13 +2,18 @@
 <app-modify-search><input id="dest_from"><input id="dest_to"><input id="doj" readonly><select id="choose_class"><option value="">--</option><option value="S_CHAIR">S_CHAIR</option><option value="SNIGDHA">SNIGDHA</option></select></app-modify-search>
 <div id="list"></div>
 <div id="dlg"></div>
-<div id="confirm-booking-otp-verification" style="display:none"><input class="rec-otp" maxlength="1"><input class="rec-otp" maxlength="1"><input class="rec-otp" maxlength="1"><input class="rec-otp" maxlength="1"><span class="countdown-clock">09:59</span><div class="resend-otp-div"><button id="resendOtp">Resend OTP</button> <span class="timer">01:30</span></div><button id="verifyOtp" disabled>VERIFY</button><p id="otpErr"></p><button id="closeOtp">done</button><button id="cancelOtp">Cancel</button></div><div id="payment" style="display:none">Payment page</div>
+<div id="confirm-booking-otp-verification" style="display:none"><input class="rec-otp" maxlength="1"><input class="rec-otp" maxlength="1"><input class="rec-otp" maxlength="1"><input class="rec-otp" maxlength="1"><span class="countdown-clock">09:59</span><div class="resend-otp-div"><button id="resendOtp">Resend OTP</button> <span class="timer">01:30</span></div><button id="verifyOtp" disabled>VERIFY</button><p id="otpErr"></p><button id="closeOtp">done</button><button id="cancelOtp">Cancel</button></div><div id="payment" style="display:none"><h3>Passenger details</h3>
+<div class="pax-block"><label for="p1n">Passenger Name</label><input id="p1n" value="Account Holder"><label for="p1a">Age</label><input id="p1a"></div>
+<div class="pax-block"><label for="p2n">Passenger Name</label><input id="p2n"><label for="p2a">Age</label><input id="p2a"><label for="p2g">Gender</label><select id="p2g"><option value="">Select</option><option>Male</option><option>Female</option></select></div>
+<p>Payment page</p></div>
 <script>
 const CFG = window.MOCK_CFG;
 const trains = [{name:"SUBORNO EXPRESS (701)", dep:"07:00 AM"},{name:"SONAR BANGLA EXPRESS (787)", dep:"05:00 PM"}];
-const coaches = {CHA:[1,1,0,0,0,0,0,0], KA:[0,0,1,1,1,1,0,0]}; // 1=available
+const coaches = CFG.coaches || {CHA:[1,1,0,0,0,0,0,0], KA:[0,0,1,1,1,1,0,0]}; // 1=available
+// CFG.availAfter: seats only show after that many page loads (tests "keep retrying").
+const AV = (() => { if (!CFG.availAfter) return CFG.avail; const n = +(sessionStorage.__loads || 0) + 1; sessionStorage.__loads = n; return n > CFG.availAfter ? CFG.avail : 0; })();
 document.getElementById("list").innerHTML = trains.map((t,i)=>`<div class="card"><h3>${t.name}</h3><p>${t.dep}</p>
- <div class="seat-classes-row"><div class="single-seat-class"><span class="seat-class-name">SNIGDHA</span><span class="all-seats">${CFG.avail}</span><span class="fare">৳ ${i?"1,040":"1,265"}</span><button class="book-now-btn" ${CFG.avail?'':'disabled'} data-i="${i}">BOOK NOW</button></div></div><div class="host"></div></div>`).join("");
+ <div class="seat-classes-row"><div class="single-seat-class"><span class="seat-class-name">SNIGDHA</span><span class="all-seats">${AV}</span><span class="fare">৳ ${i?"1,040":"1,265"}</span><button class="book-now-btn" ${AV?'':'disabled'} data-i="${i}">BOOK NOW</button></div></div><div class="host"></div></div>`).join("");
 function renderSeats(layout, coach){
   layout.querySelector(".deck-text").textContent = "Coach : " + coach;
   const grid = layout.querySelector(".grid"); grid.innerHTML = "";
@@ -37,6 +42,6 @@ const otpBoxes=[...document.querySelectorAll(".rec-otp")];
 otpBoxes.forEach(b=>b.addEventListener("input",()=>{document.getElementById("verifyOtp").disabled=!otpBoxes.every(x=>x.value.length===1);}));
 document.getElementById("resendOtp").onclick=()=>{window.__resent=(window.__resent||0)+1;};
 document.getElementById("verifyOtp").onclick=()=>{const c=otpBoxes.map(x=>x.value).join("");window.__otpTried=(window.__otpTried||[]).concat(c);
-  setTimeout(()=>{ if(c==="1234"){document.getElementById("confirm-booking-otp-verification").style.display="none";document.getElementById("payment").style.display="block";}
+  setTimeout(()=>{ if(c==="1234"){document.getElementById("confirm-booking-otp-verification").style.display="none";history.pushState({},"","/booking/train/purchase");document.getElementById("list").innerHTML="";document.getElementById("payment").style.display="block";}
   else document.getElementById("otpErr").textContent="Invalid OTP. Please try again."; },200);};
 </script></body></html>
