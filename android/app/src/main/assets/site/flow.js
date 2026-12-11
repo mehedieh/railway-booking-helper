@@ -814,6 +814,54 @@
     O.log("Scheduled start cancelled.", "warn");
   }
 
+  // ===================================================== cancel the purchase
+  const CANCEL_TEXT = /^(cancel|cancel purchase|cancel booking|cancel ticket|close|×|x)$/i;
+  const clickableIn = (root) => [...root.querySelectorAll('button, a, [role="button"], input[type="button"]')].filter((b) => U.visible(b));
+
+  /**
+   * Stop everything and give back what this session holds: selected seats
+   * are unselected, the OTP window is closed, or the site's own Cancel is
+   * pressed on the purchase page. Payment pages are never touched beyond
+   * the site's Cancel button.
+   */
+  async function cancelSession() {
+    stop({ silent: true });
+    const done = [];
+    // 1) Seat map open: unselect the seats we hold, then close it.
+    const layout = document.querySelector(SITE.seat.layout);
+    if (layout && U.visible(layout)) {
+      const held = scanSeats(layout).filter((s) => s.selected).map((s) => s.title);
+      for (const title of held) {
+        const btn = findSeat(layout, title);
+        if (btn && btn.classList.contains(SITE.seat.cls.selected)) { btn.click(); await U.sleep(250); }
+      }
+      const left = scanSeats(layout).filter((s) => s.selected).length;
+      if (held.length) done.push(left ? `Tried to release ${held.join(", ")} (${left} still selected)` : `Released ${held.join(", ")}`);
+      const close = q(layout, SITE.seat.closeBtn);
+      if (close) { close.click(); await U.sleep(300); }
+    }
+    // 2) OTP window open: use its own close / cancel control.
+    const otp = otpVisible();
+    if (otp) {
+      const scope = otp.closest(SITE.dialogs) || otp;
+      const b = clickableIn(scope).find((x) => CANCEL_TEXT.test(U.norm(x.innerText || x.value || x.getAttribute("aria-label"))));
+      if (b) { b.click(); await U.sleep(400); done.push(otpVisible() ? "Pressed Cancel on the OTP window" : "Closed the OTP window"); }
+    }
+    // 3) Purchase / payment page after the OTP: the site's own Cancel button.
+    if (!done.length) {
+      const b = clickableIn(document).find((x) => !x.closest("#bdrail-helper-overlay") &&
+        /^(cancel|cancel purchase|cancel booking|cancel ticket|cancel reservation)$/i.test(U.norm(x.innerText || x.value)));
+      if (b) { b.click(); done.push("Pressed the site’s Cancel button"); }
+    }
+    O.clearPrimary(); O.timer(null); O.mode("IDLE");
+    O.step(done.length ? "Purchase cancelled" : "Stopped");
+    const note = done.length
+      ? `${done.join(". ")}. If the site asks you to confirm, confirm it on the railway page.`
+      : "Stopped. Nothing to release was found on the page — if seats are still held, cancel on the railway page or let the payment timer run out.";
+    O.log(note, done.length ? "ok" : "warn");
+    return { ok: true, released: done.length > 0, note };
+  }
+
   // ============================================================ app sync
   const FARE_RE = /(?:৳|tk\.?|bdt)\s*([\d,]+(?:\.\d+)?)|([\d,]+(?:\.\d+)?)\s*(?:৳|tk\b|taka)/i;
 
@@ -852,5 +900,5 @@
 
   const otpOpen = () => !!otpVisible();
 
-  window.BDR.Flow = Object.freeze({ start, book, stop, arm, disarmFromBackground, state, snapshot, otpOpen });
+  window.BDR.Flow = Object.freeze({ start, book, stop, cancelSession, arm, disarmFromBackground, state, snapshot, otpOpen });
 })();

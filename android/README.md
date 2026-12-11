@@ -1,4 +1,4 @@
-# BD Rail Helper — Android (v2.2.0)
+# BD Rail Helper — Android (v2.3.0)
 
 The BD Rail Booking Helper Chrome extension, rebuilt as an Android app. The helper is **always attached**: the app holds the real
 eticket.railway.gov.bd site in a built-in browser and injects the helper into every page, so there is no extension to switch on.
@@ -21,13 +21,14 @@ eticket.railway.gov.bd site in a built-in browser and injects the helper into ev
   The code is used once and never saved.
 - The live station list is read from the site, with the offline list of 348 stations as a fallback.
 - Print / Save as PDF works (WebView's `window.print()` is routed to Android printing). Downloads go to *Downloads*.
+- **Cancel purchase:** Stop works for the whole session, even after the OTP: it asks, then unselects held seats, closes the OTP window, or presses the site's Cancel.
 - bKash/Nagad links open their apps. Rotating the phone never reloads a running booking.
 
 Safety rules: Cloudflare's check is ticked by you, OTP comes only from what you type, no payment actions, one confirmation before CONTINUE PURCHASE,
 max 4 seats / 50 attempts / ≥3 s apart.
 
 ## Build (GitHub Actions)
-Push to `main` (or an `android-v*` tag for a release). The workflow `.github/workflows/android.yml` (repo root) builds `assembleRelease` and uploads the APK as an artifact.
+Push to `android-app`. When `versionName` in `app/build.gradle.kts` is new, a signed build also publishes a GitHub release (`android-v<version>`) with the APK and `RELEASE_NOTES.md`. The workflow `.github/workflows/android.yml` (repo root) builds `assembleRelease` and uploads the APK as an artifact.
 
 **Stable signing (needed to install updates over an older copy):** add these repo secrets:
 `SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`.

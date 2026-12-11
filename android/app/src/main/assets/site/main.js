@@ -41,6 +41,7 @@
     },
     START_RUN: (msg) => (isPlainObject(msg.booking) ? Flow.start(msg.booking) : { ok: false, note: "Invalid booking settings." }),
     STOP_RUN: () => { Flow.stop(); return { ok: true }; },
+    CANCEL_SESSION: () => Flow.cancelSession(),
     RESET_SESSION: () => { Flow.stop({ silent: true }); Overlay.reset(); Overlay.hide(); return { ok: true }; },
     ARM: (msg) => (isPlainObject(msg.booking) ? Flow.arm(msg) : { ok: false, note: "Invalid schedule." }),
     DISARM: (msg) => { Flow.disarmFromBackground(msg.scheduleId); return { ok: true }; },

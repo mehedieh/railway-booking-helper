@@ -53,16 +53,37 @@ jobs:
 
       - name: Name the APK
         run: |
+          VERSION=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           mkdir -p out
-          cp app/build/outputs/apk/release/*.apk "out/BD-Rail-Helper-${GITHUB_REF_NAME//\//-}-${GITHUB_RUN_NUMBER}.apk"
+          cp app/build/outputs/apk/release/*.apk "out/BD-Rail-Helper-v${VERSION}.apk"
+
+      - name: Is this a new version?
+        id: newver
+        if: github.event_name == 'push' && github.ref == 'refs/heads/android-app' && env.HAS_SIGNING_KEY == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "android-v${VERSION}" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
           name: BD-Rail-Helper-apk
           path: android/out/*.apk
 
-      - name: Attach to GitHub release
-        if: startsWith(github.ref, 'refs/tags/android-v')
+      # Bumping versionName in app/build.gradle.kts on android-app publishes a release
+      # (signed builds only). Pushing an android-v* tag does the same.
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/android-v') || steps.newver.outputs.release == 'true'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: android-v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: BD Rail Helper for Android v${{ env.VERSION }}
+          body_path: android/RELEASE_NOTES.md
+          make_latest: true
           files: android/out/*.apk

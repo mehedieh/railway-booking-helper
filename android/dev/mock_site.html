@@ -2,7 +2,7 @@
 <app-modify-search><input id="dest_from"><input id="dest_to"><input id="doj" readonly><select id="choose_class"><option value="">--</option><option value="S_CHAIR">S_CHAIR</option><option value="SNIGDHA">SNIGDHA</option></select></app-modify-search>
 <div id="list"></div>
 <div id="dlg"></div>
-<div id="confirm-booking-otp-verification" style="display:none"><input class="rec-otp" maxlength="1"><input class="rec-otp" maxlength="1"><input class="rec-otp" maxlength="1"><input class="rec-otp" maxlength="1"><span class="countdown-clock">09:59</span><div class="resend-otp-div"><button id="resendOtp">Resend OTP</button> <span class="timer">01:30</span></div><button id="verifyOtp" disabled>VERIFY</button><p id="otpErr"></p><button id="closeOtp">done</button></div><div id="payment" style="display:none">Payment page</div>
+<div id="confirm-booking-otp-verification" style="display:none"><input class="rec-otp" maxlength="1"><input class="rec-otp" maxlength="1"><input class="rec-otp" maxlength="1"><input class="rec-otp" maxlength="1"><span class="countdown-clock">09:59</span><div class="resend-otp-div"><button id="resendOtp">Resend OTP</button> <span class="timer">01:30</span></div><button id="verifyOtp" disabled>VERIFY</button><p id="otpErr"></p><button id="closeOtp">done</button><button id="cancelOtp">Cancel</button></div><div id="payment" style="display:none">Payment page</div>
 <script>
 const CFG = window.MOCK_CFG;
 const trains = [{name:"SUBORNO EXPRESS (701)", dep:"07:00 AM"},{name:"SONAR BANGLA EXPRESS (787)", dep:"05:00 PM"}];
@@ -32,6 +32,7 @@ document.addEventListener("click", e => {
   layout.querySelector(".btn-close-seat-layout").onclick = () => host.innerHTML = "";
 });
 document.getElementById("closeOtp").onclick=()=>document.getElementById("confirm-booking-otp-verification").style.display="none";
+document.getElementById("cancelOtp").onclick=()=>{window.__otpCancelled=1;document.getElementById("confirm-booking-otp-verification").style.display="none";};
 const otpBoxes=[...document.querySelectorAll(".rec-otp")];
 otpBoxes.forEach(b=>b.addEventListener("input",()=>{document.getElementById("verifyOtp").disabled=!otpBoxes.every(x=>x.value.length===1);}));
 document.getElementById("resendOtp").onclick=()=>{window.__resent=(window.__resent||0)+1;};

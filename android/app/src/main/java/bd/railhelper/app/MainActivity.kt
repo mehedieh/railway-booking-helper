@@ -164,6 +164,12 @@ class MainActivity : Activity() {
         bar.addView(siteStatus, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         siteBox.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
+        // Some phones (ColorOS, MIUI…) force a dark filter onto every app. Opt out.
+        if (Build.VERSION.SDK_INT >= 29) {
+            root.isForceDarkAllowed = false
+            siteView.isForceDarkAllowed = false
+            appView.isForceDarkAllowed = false
+        }
         root.addView(siteBox, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(appView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(root)
@@ -192,6 +198,10 @@ class MainActivity : Activity() {
         // Some phones force a dark filter onto apps; keep the pages as designed.
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(s, false)
+        }
+        @Suppress("DEPRECATION")
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
+            WebSettingsCompat.setForceDark(s, WebSettingsCompat.FORCE_DARK_OFF)
         }
     }
 

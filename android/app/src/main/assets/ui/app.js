@@ -295,7 +295,10 @@
     if (p.timer) { $("liveTimerLabel").textContent = titleCase(p.timer.label); $("liveTimerVal").textContent = p.timer.value; }
     $("livePrimary").hidden = !p.primary;
     if (p.primary) $("livePrimary").textContent = p.primary;
-    $("liveStop").disabled = !running && !run.armed && !(S.schedule && ["pending", "armed"].includes(S.schedule.state));
+    // Stop stays available while anything is in progress or held — including after the OTP.
+    const sessionActive = running || run.armed || (page && (page.otpOpen || page.seatMapOpen)) || p.mode !== "IDLE" || !!p.primary;
+    $("liveStop").disabled = !sessionActive && !(S.schedule && ["pending", "armed"].includes(S.schedule.state));
+    $("liveStop").textContent = (page && (page.otpOpen || page.seatMapOpen)) || /handed over|otp|seats selected|confirm|continu/i.test(p.step || "") ? "Cancel purchase" : "Stop";
     const b = S.booking;
     $("liveRoute").textContent = b.from && b.to ? `${b.from} → ${b.to}` : "";
     $("liveRoute").hidden = !(b.from && b.to);
@@ -519,8 +522,16 @@
   }
 
   async function stopAll() {
+    const page = pageNow();
+    const p = S.panel || {};
+    const holding = (page && (page.otpOpen || page.seatMapOpen)) || /handed over|otp|seats selected|confirm|continu/i.test(p.step || "");
+    if (holding && !window.confirm("Cancel this purchase?\n\nI’ll stop and release the seats held on the railway page.")) return;
     if (S.schedule && ["pending", "armed"].includes(S.schedule.state)) await clearSchedule(true);
-    await cmd("STOP");
+    S.attn = null; renderAttention();
+    const r = await route({ type: "CANCEL_SESSION" }, 15000);
+    if (!r || r.ok === false) { await cmd("STOP"); return toast((r && r.note) || "Stopped.", "error"); }
+    toast(r.note, r.released ? "ok" : "");
+    if (holding) setTimeout(showSite, 1200); // so you can see (and confirm) the cancel on the site
   }
 
   // ---- sign in: fills the official login form in the railway page ----

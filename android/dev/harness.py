@@ -273,6 +273,17 @@ async def main():
         last = nat.store.get("lastRun") or {}
         check("C one-tap practice booking selects seats", ok, f"train={last.get('train')} seats={last.get('seats')}")
         await app.screenshot(path=os.path.join(OUT, "04_live_dry.png"), full_page=True)
+        # M1. Cancel purchase while seats are held (practice run finished): seats are released
+        app.on("dialog", lambda d: asyncio.ensure_future(d.accept()))
+        label = await app.evaluate("document.getElementById('liveStop').textContent")
+        enabled = await app.evaluate("!document.getElementById('liveStop').disabled")
+        await app.click("#liveStop")
+        released = await until(site, "!document.querySelector('app-seat-layout') && !document.querySelector('.seat-selected')", 8)
+        await until(app, "document.getElementById('liveStep').textContent === 'Purchase cancelled'", 5)
+        step = await app.evaluate("document.getElementById('liveStep').textContent")
+        check("M1 Cancel purchase releases held seats", enabled and label == "Cancel purchase" and released and step == "Purchase cancelled", f"label={label} enabled={enabled} released={released} step={step}")
+        await site.reload(); await asyncio.sleep(0.5)
+
         await app.click("#tabbar [data-go=home]"); await asyncio.sleep(0.3)
         await app.screenshot(path=os.path.join(OUT, "05_home_lastrun.png"), full_page=True)
 
@@ -309,6 +320,10 @@ async def main():
               focused and maxlen == 4 and bad and still_open and good and to_site and nat.view == "showSite",
               f"focused={focused} maxlen={maxlen} wrong-code-error={bad} accepted={good} view={nat.view} tried={tried}")
         await app.screenshot(path=os.path.join(OUT, "07b_otp_accepted.png"), full_page=True)
+        # M2. after the OTP ("Handed over") Stop is still usable — the bug from the phone screenshot
+        handed = await until(app, "document.getElementById('liveStep').textContent === 'Handed over'", 6)
+        en2 = await app.evaluate("!document.getElementById('liveStop').disabled")
+        check("M2 Stop stays available after the OTP hand-over", handed and en2, f"step handed-over={handed} enabled={en2}")
         await site.screenshot(path=os.path.join(OUT, "08_site_overlay.png"))
 
         # E. scheduled auto-book: arms the page, starts on time, survives the reload-at-start
@@ -329,6 +344,10 @@ async def main():
         ok2 = await until(app, "document.getElementById('liveStep').textContent === 'Scheduled'", 15)
         started = await until(app, "document.getElementById('liveStep').textContent === 'Dry-run complete'", 30)
         sched_started = any(n == "scheduleStarted" for n, _ in nat.events)
+        if not started:
+            print("   E debug: step=", await app.evaluate("document.getElementById('liveStep').textContent"),
+                  "| site log tail=", await site.evaluate("(window.BDR && BDR.Overlay.getState().log.slice(-6).map(l=>l.text)) || null"),
+                  "| site url=", site.url)
         check("E scheduled start: armed, fired, ran after reload", ok1 and ok2 and started and sched_started,
               f"banner={ok1} armed={ok2} done={started} started-event={sched_started} awake-while-armed={nat.awake}")
 
