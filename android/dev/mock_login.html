@@ -1,0 +1,16 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Login | Mock BR</title></head><body>
+<app-login><form id="lf" onsubmit="return false">
+  <label for="mobile">Mobile Number</label><input id="mobile" type="tel" formcontrolname="mobile_number">
+  <label for="pw">Password</label><input id="pw" type="password">
+  CAPTCHA_SLOT
+  <button type="submit" class="login-btn">LOGIN</button>
+  <div id="err"></div>
+</form></app-login>
+<script>
+document.getElementById("lf").addEventListener("submit", () => {
+  const m = document.getElementById("mobile").value, p = document.getElementById("pw").value;
+  window.__got = { m, plen: p.length };
+  if (m === "01712345678" && p === "secret") setTimeout(() => location.href = "/?welcome=1", 300);
+  else setTimeout(() => document.getElementById("err").innerHTML = '<div class="alert alert-danger">Invalid mobile number or password.</div>', 200);
+});
+</script></body></html>

@@ -1,0 +1,35 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Mock BR</title><style>.seat-available{background:#cfc}.seat-selected{background:#fc0}.seat-booked{background:#999}</style></head><body>
+<app-modify-search><input id="dest_from"><input id="dest_to"><input id="doj" readonly><select id="choose_class"><option value="">--</option><option value="S_CHAIR">S_CHAIR</option><option value="SNIGDHA">SNIGDHA</option></select></app-modify-search>
+<div id="list"></div>
+<div id="dlg"></div>
+<div id="confirm-booking-otp-verification" style="display:none"><input class="rec-otp"><span class="countdown-clock">09:59</span><button id="closeOtp">done</button></div>
+<script>
+const CFG = window.MOCK_CFG;
+const trains = [{name:"SUBORNO EXPRESS (701)", dep:"07:00 AM"},{name:"SONAR BANGLA EXPRESS (787)", dep:"05:00 PM"}];
+const coaches = {CHA:[1,1,0,0,0,0,0,0], KA:[0,0,1,1,1,1,0,0]}; // 1=available
+document.getElementById("list").innerHTML = trains.map((t,i)=>`<div class="card"><h3>${t.name}</h3><p>${t.dep}</p>
+ <div class="seat-classes-row"><div class="single-seat-class"><span class="seat-class-name">SNIGDHA</span><span class="all-seats">${CFG.avail}</span><span class="fare">৳ ${i?"1,040":"1,265"}</span><button class="book-now-btn" ${CFG.avail?'':'disabled'} data-i="${i}">BOOK NOW</button></div></div><div class="host"></div></div>`).join("");
+function renderSeats(layout, coach){
+  layout.querySelector(".deck-text").textContent = "Coach : " + coach;
+  const grid = layout.querySelector(".grid"); grid.innerHTML = "";
+  const st = coaches[coach];
+  for (let r=0;r<2;r++){ const row=document.createElement("div"); row.className="seat-row";
+    for (let g=0;g<2;g++){ const grp=document.createElement("div"); grp.className="seat-in-row";
+      for (let k=0;k<2;k++){ const n=r*4+g*2+k; const b=document.createElement("button"); b.className="btn-seat "+(st[n]?"seat-available":"seat-booked"); b.title=`${coach}-${n+1}`; b.textContent=n+1;
+        b.onclick=()=>{ if(b.classList.contains("seat-available")){b.classList.replace("seat-available","seat-selected");} else if(b.classList.contains("seat-selected")){b.classList.replace("seat-selected","seat-available");} };
+        grp.append(b);} row.append(grp);} grid.append(row);}
+}
+document.addEventListener("click", e => {
+  const bn = e.target.closest(".book-now-btn"); if (!bn) return;
+  if (CFG.weirdPrompt && !window.__shown) { window.__shown = 1; document.getElementById("dlg").innerHTML = `<div class="att"><h4>Attention</h4><p>Additional <b>20% Service Charge</b> will be applicable for booking any seat in this coach.</p><p>Seat(s) selected in other coaches would be released. Are you sure you want to proceed?</p><div class="swal2-confirm" id="weirdOk">OKAY</div><div class="swal2-cancel">CANCEL</div></div>`; document.getElementById("weirdOk").onclick=()=>{window.__weirdAccepted=1;document.getElementById("dlg").innerHTML="";}; }
+  if (CFG.surcharge && !window.__shown) { window.__shown = 1; document.getElementById("dlg").innerHTML = `<div class="modal show" role="dialog"><h4>Attention</h4><p>Additional <b>20% Service Charge</b> will be applicable for booking any seat in this coach.</p><p>Seat(s) selected in other coaches would be released. Are you sure you want to proceed?</p><button id="dlgOk">OKAY</button><button id="dlgCancel">CANCEL</button></div>`; document.getElementById("dlgOk").onclick=()=>document.getElementById("dlg").innerHTML=""; }
+  const host = bn.closest(".card").querySelector(".host");
+  host.innerHTML = `<app-seat-layout><select id="select-bogie"><option value="c">CHA - 2 Seat(s)</option><option value="k">KA - 4 Seat(s)</option></select><div class="deck-text"></div><div class="grid"></div><select id="boardingpoint"><option value="1">Dhaka</option></select><table id="tbl_seat_list"></table><button class="continue-btn">CONTINUE PURCHASE</button><button class="btn-close-seat-layout">x</button></app-seat-layout>`;
+  const layout = host.querySelector("app-seat-layout");
+  setTimeout(()=>renderSeats(layout,"CHA"), 150);
+  layout.querySelector("#select-bogie").onchange = ev => setTimeout(()=>renderSeats(layout, ev.target.value==="c"?"CHA":"KA"), 120);
+  layout.querySelector(".continue-btn").onclick = () => { window.__continued = (window.__continued||0)+1; document.getElementById("confirm-booking-otp-verification").style.display="block"; };
+  layout.querySelector(".btn-close-seat-layout").onclick = () => host.innerHTML = "";
+});
+document.getElementById("closeOtp").onclick=()=>document.getElementById("confirm-booking-otp-verification").style.display="none";
+</script></body></html>
