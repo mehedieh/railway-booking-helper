@@ -111,14 +111,6 @@
         </div>
       </div>
 
-      <div class="card watch" id="watchCard">
-        <label class="tick-row" for="watchToggle">
-          <input type="checkbox" class="tick" id="watchToggle">
-          <span><strong>Keep retrying until seats appear</strong><small>Tick to start watching now: the railway page is reloaded at this interval and booking starts automatically as soon as seats appear. Untick or press Stop to end.</small></span>
-        </label>
-        <div class="watch-row"><span>Refresh page every</span><input type="number" min="3" max="300" data-key="watchEvery" id="watchEvery"><span>seconds</span><span class="small muted" id="watchStatus">Minimum 3 seconds.</span></div>
-      </div>
-
       <div id="trainList" class="trains" aria-live="polite"></div>
     </section>
 
@@ -237,8 +229,9 @@
         </div>
 
         <div class="card">
-          <h3>Speed</h3>
-          <p class="small muted">To keep trying, tick “Keep retrying until seats appear” on the Book view. Scheduled starts keep retrying by themselves until seats appear.</p>
+          <h3>Retrying &amp; speed</h3>
+          <div class="field"><label for="watchEvery">Refresh while waiting for seats (seconds, min 3)</label><input id="watchEvery" data-key="watchEvery" type="number" min="3" max="300"></div>
+          <p class="small muted">Every booking keeps retrying until seats appear (or you press Stop), refreshing the train list at this interval.</p>
           <div class="seg wide" data-key="speed" role="radiogroup" aria-label="Click speed">
             <button type="button" data-value="human">Calm</button><button type="button" data-value="fast">Fast</button><button type="button" data-value="max">Max</button>
           </div>

@@ -424,32 +424,33 @@ async def main():
         await open_results()
         await app.click("#tabbar [data-go=trains]")
         await app.click("#autoBtn")
-        off_ok = await until(app, "/No bookable seats/.test(document.getElementById('liveStep').textContent + ' ' + document.getElementById('liveLog').textContent)", 20)
+        off_ok = await until(app, "/no bookable seats yet — retrying/.test(document.getElementById('liveLog').textContent)", 20)
+        await app.click("#liveStop"); await asyncio.sleep(0.8)
         await set_booking(allowPartial=True)
         await open_results()
         await app.click("#tabbar [data-go=trains]")
         await app.click("#autoBtn")
         on_ok = await until(app, "document.getElementById('liveStep').textContent === 'Dry-run complete'", 25)
         last = nat.store.get("lastRun") or {}
-        check("N partial booking: off moves on, on keeps the 2 of 4 seats", off_ok and on_ok and last.get("partial") == "2 of 4",
+        check("N partial booking: off keeps retrying, on keeps the 2 of 4 seats", off_ok and on_ok and last.get("partial") == "2 of 4",
               f"off-gave-up={off_ok} on-done={on_ok} seats={last.get('seats')} partial={last.get('partial')}")
         cfg.pop("coaches"); await app.evaluate("document.getElementById('liveStop').click()")
         await asyncio.sleep(0.6)
 
-        # O. keep retrying until seats appear (seats show on the 3rd load)
+        # O. Auto-book retries by itself until seats appear (seats show on the 3rd load)
         cfg.update(avail=6, availAfter=2)
         await set_booking(seats=1, allowPartial=False, watchEvery=3)
         await open_results()
         await site.evaluate("sessionStorage.__loads = 1")
         await app.click("#tabbar [data-go=trains]")
-        await app.check("#watchToggle")
-        watching = await until(app, "/Watching for seats/.test(document.getElementById('watchStatus').textContent)", 10)
-        await app.screenshot(path=os.path.join(OUT, "15_watching.png"), full_page=True)
+        no_tick = await app.evaluate("!document.getElementById('watchToggle') && !document.getElementById('watchCard')")
+        await app.click("#autoBtn")
+        waiting = await until(app, "/^Waiting for seats/.test(document.getElementById('liveStep').textContent)", 15)
+        await app.screenshot(path=os.path.join(OUT, "15_waiting.png"), full_page=True)
         found = await until(app, "document.getElementById('liveStep').textContent === 'Dry-run complete'", 40)
         loads = await site.evaluate("sessionStorage.__loads")
-        unticked = await until(app, "!document.getElementById('watchToggle').checked", 6)
-        check("O keep retrying: refreshes until seats appear, then books and unticks", watching and found and unticked,
-              f"watching={watching} booked={found} page-loads={loads} unticked={unticked}")
+        check("O retrying is automatic: no tick, waits, refreshes until seats appear, then books", no_tick and waiting and found,
+              f"tick-gone={no_tick} waited={waiting} booked={found} page-loads={loads}")
         cfg.pop("availAfter")
         await app.evaluate("document.getElementById('liveStop').click()"); await asyncio.sleep(0.6)
 

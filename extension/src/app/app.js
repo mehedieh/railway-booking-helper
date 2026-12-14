@@ -26,7 +26,6 @@
     timeFilter: "",
     timeSync: null,
     login: null,          // { wasOnResults } while waiting for Cloudflare's human check
-    watch: null,          // set while "keep retrying until seats appear" is ticked
     otpWasOpen: false,
     otpLength: null
   };
@@ -282,10 +281,9 @@
     const run = (S.site && S.site.run) || {};
     const holding = !!(page && (page.otpOpen || page.seatMapOpen)) || /handed over|otp|seats selected|confirm|continu/i.test(p.step || "");
     // Stop stays usable for the whole session — including after the OTP hand-over.
-    $("liveStop").disabled = !running && !run.armed && p.mode === "IDLE" && !p.primary && !holding && !S.watch;
+    $("liveStop").disabled = !running && !run.armed && p.mode === "IDLE" && !p.primary && !holding;
     $("liveStop").textContent = holding ? "Cancel purchase" : "Stop";
     if (S.login && page && !page.loginForm && !page.path.toLowerCase().includes("/login")) signedIn();
-    renderWatch();
     $("liveBadge").hidden = !(running || p.primary || (page && page.otpOpen));
 
     const otp = !!(page && page.otpOpen);
@@ -559,7 +557,6 @@
     const p = S.panel || {};
     const holding = !!(page && (page.otpOpen || page.seatMapOpen)) || /handed over|otp|seats selected|confirm|continu/i.test(p.step || "");
     if (holding && !confirm("Cancel this purchase?\n\nI’ll stop and release the seats held on the railway tab.")) return;
-    S.watch = null; renderWatch();
     await chrome.runtime.sendMessage({ type: "CANCEL_SCHEDULE" }).catch(() => {});
     const tab = await findRailTab();
     let r = null;
@@ -568,48 +565,6 @@
     else toast(r.note, r.released ? "ok" : "");
     if (holding) setTimeout(focusRailTab, 1200);
     renderSchedule();
-  }
-
-  // ---- keep retrying until seats appear ----
-  async function startWatch() {
-    await saveNow();
-    const b = S.booking;
-    if (!requireFields(b, ["from", "to", "date", "class1"])) { $("watchToggle").checked = false; return; }
-    if (S.site && S.site.run && S.site.run.running) { $("watchToggle").checked = false; return toast("A booking is already running.", "error"); }
-    S.watch = { since: Date.now() };
-    renderWatch();
-    let page = pageNow();
-    if (!(page && page.onResults)) {
-      let tab = await findRailTab();
-      if (!tab) tab = await openSite(U.searchUrl(b));
-      else { await chrome.tabs.update(tab.id, { url: U.searchUrl(b) }); S.connected = false; }
-      page = await waitPage((x) => x.onResults, 25000);
-    }
-    if (!S.watch) return;
-    if (!page) { S.watch = null; renderWatch(); return toast("The train list didn’t load. Check you’re signed in, then try again.", "error"); }
-    await ensureVisible();
-    const r = await cmd("START", { booking: { ...b, watch: true } });
-    if (!r.ok) { S.watch = null; renderWatch(); return toast(r.note || "Could not start watching.", "error"); }
-    toast(`Watching: the railway page refreshes every ${b.watchEvery} s until seats appear. Keep Chrome open.`, "ok");
-  }
-  async function stopWatch() {
-    if (!S.watch) return;
-    S.watch = null; renderWatch();
-    const p = S.panel || {};
-    if (S.site && S.site.run && S.site.run.running && /^(Watching|Waiting|Refreshing)/i.test(p.step || "")) await cmd("STOP");
-    toast("Stopped watching.", "ok");
-  }
-  function renderWatch() {
-    const p = S.panel || {};
-    const step = p.step || "";
-    // The run lives in the railway tab: pick up a watch started from the popup, drop it when booking takes over.
-    if (!S.watch && /^Watching for seats/.test(step)) S.watch = { since: Date.now() };
-    if (S.watch && Date.now() - S.watch.since > 5000 && /^(Dry-run complete|Confirm to continue|Handed over|Stopped|Purchase cancelled|Error|Opening|Selecting|Checking)/.test(step)) S.watch = null;
-    $("watchToggle").checked = !!S.watch;
-    $("watchCard").classList.toggle("on", !!S.watch);
-    $("watchStatus").textContent = S.watch
-      ? `${/^Watching/.test(step) ? step : "Starting…"}${p.timer && /CHECK/.test(p.timer.label) ? ` · next in ${p.timer.value}` : ""}`
-      : "Minimum 3 seconds.";
   }
 
   // ---- schedule (same rules as the popup) ----
@@ -692,7 +647,6 @@
 
     $("livePrimary").addEventListener("click", async () => { $("livePrimary").hidden = true; const r = await cmd("PRIMARY"); if (!r.ok) toast("That step is no longer waiting.", "error"); });
     $("liveStop").addEventListener("click", stopAll);
-    $("watchToggle").addEventListener("change", () => ($("watchToggle").checked ? startWatch() : stopWatch()));
     $("otpVerifyBtn").addEventListener("click", verifyOtp);
     $("otpInput").addEventListener("input", () => {
       const v = $("otpInput").value.replace(/\D/g, "");

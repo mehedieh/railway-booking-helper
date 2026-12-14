@@ -179,7 +179,7 @@ async function watchdog(tabId) {
   const key = resumeKey(tabId);
   const data = await chrome.storage.session.get(key);
   const token = data[key];
-  if (!token || !token.booking || !token.booking.watch) return; // the page picked it up: all good
+  if (!token || !token.booking) return; // the page picked it up: all good
   if (Date.now() - token.savedAt < 25_000) return;
   try {
     await chrome.tabs.reload(tabId);
@@ -215,9 +215,9 @@ const handlers = {
 
       scheduleId: typeof msg.scheduleId === "string" ? msg.scheduleId : null
     });
-    // Keep retrying: if this refresh never comes back (network error page),
+    // Retrying refreshes: if this one never comes back (network error page),
     // the watchdog reloads the tab and keeps the token alive.
-    if (msg.booking && msg.booking.watch) chrome.alarms.create(`${WATCHDOG}${sender.tab.id}`, { when: Date.now() + 30_000 });
+    chrome.alarms.create(`${WATCHDOG}${sender.tab.id}`, { when: Date.now() + 30_000 });
     return { ok: true };
   },
   async TAKE_RESUME(msg, sender) {

@@ -150,21 +150,9 @@
       <button type="button" class="fchip" data-value="evening">Evening</button>
       <button type="button" class="fchip" data-value="night">Night</button>
     </div>
-    <div class="card watch" id="watchCard">
-      <label class="tick-row" for="watchToggle">
-        <input type="checkbox" class="tick" id="watchToggle">
-        <span><b>Keep retrying until seats appear</b><small>Refreshes the train list every few seconds and books as soon as seats show up. Untick or press Stop to end.</small></span>
-      </label>
-      <div class="watch-row">
-        <span>Refresh every</span>
-        <input type="number" min="3" max="300" data-key="watchEvery" id="watchEvery" inputmode="numeric">
-        <span>seconds</span>
-      </div>
-      <p class="small muted" id="watchStatus">Minimum 3 seconds.</p>
-    </div>
     <div class="list" id="trainList"></div>
     <div class="spacer tall"></div>
-    <button class="fab" type="button" id="autoBtn"><svg><use href="#i-bolt"/></svg>Auto-book best</button>
+    <button class="fab" type="button" id="autoBtn"><svg><use href="#i-bolt"/></svg>Auto-book</button>
   </section>
 
   <!-- ============================== LIVE ============================== -->
@@ -277,7 +265,7 @@
     <div class="sec-head"><h2>Run</h2></div>
     <div class="card form">
       <label class="toggle">Practice mode (dry-run)<small>Stops before CONTINUE PURCHASE.</small><input type="checkbox" class="switch" data-key="dryRun"></label>
-      <label class="field">Keep-retrying refresh (seconds)<small>Used by “Keep retrying until seats appear” and by scheduled starts. Minimum 3.</small><input type="number" min="3" max="300" data-key="watchEvery" inputmode="numeric"></label>
+      <label class="field">Refresh while waiting for seats (seconds)<small>Every booking keeps retrying until seats appear (or you press Stop). This is how often the train list is refreshed meanwhile. Minimum 3.</small><input type="number" min="3" max="300" data-key="watchEvery" inputmode="numeric"></label>
       <label class="toggle">Refresh at the scheduled second<input type="checkbox" class="switch" data-key="reloadAtStart"></label>
       <div class="field">Click speed
         <div class="seg" data-key="speed"><button type="button" data-value="human">Human</button><button type="button" data-value="fast">Fast</button><button type="button" data-value="max">Max</button></div>
@@ -304,7 +292,7 @@
         <li>It clicks the same buttons you would on the official site, signed in as you.</li>
         <li>It never types CAPTCHA or OTP codes and never touches payment.</li>
         <li>It asks once before CONTINUE PURCHASE (or stops there in practice mode).</li>
-        <li>Max 4 seats; keep-retrying refreshes at least 3 s apart. Use it for your own journeys.</li>
+        <li>Max 4 seats; while waiting for seats it refreshes at most every 3 s. Use it for your own journeys.</li>
       </ul>
     </div>
     <div class="spacer"></div>

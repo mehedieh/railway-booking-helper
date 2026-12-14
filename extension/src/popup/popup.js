@@ -208,7 +208,6 @@
 
   /** Stop everything; on a held purchase this also releases the seats (asks first). */
   async function stop() {
-    $("watchToggle").checked = false;
     await chrome.runtime.sendMessage({ type: "CANCEL_SCHEDULE" }).catch(() => null);
     const tabs = await chrome.tabs.query({ url: `${SITE.origin}/*` });
     const pings = await Promise.all(tabs.map((t) => send(t.id, { type: "PING" })));
@@ -220,29 +219,7 @@
     refreshStatus();
   }
 
-  /** Keep retrying until seats appear: starts a watch run on the train-list tab. */
-  async function toggleWatch() {
-    const on = $("watchToggle").checked;
-    if (!on) {
-      const tabs = await chrome.tabs.query({ url: `${SITE.origin}/*` });
-      await Promise.all(tabs.map((t) => send(t.id, { type: "STOP_RUN" })));
-      toast("Stopped watching.", "ok");
-      return refreshStatus();
-    }
-    await saveNow();
-    const b = booking;
-    if (!requireTrip(b)) { $("watchToggle").checked = false; return; }
-    const tab = await railwayTab();
-    if (!tab || !new URL(tab.url).pathname.startsWith(SITE.searchPath)) {
-      $("watchToggle").checked = false;
-      return toast("Open the train list first (Trip → Open search page), then tick this on that tab.", "error");
-    }
-    const reply = await send(tab.id, { type: "START_RUN", booking: { ...b, watch: true } });
-    if (!reply) { $("watchToggle").checked = false; return toast(NOT_REACHABLE, "error"); }
-    if (!reply.ok) { $("watchToggle").checked = false; return toast(reply.note || "Could not start watching.", "error"); }
-    toast(`Watching: the page refreshes every ${b.watchEvery} s and books as soon as seats appear. You can close this popup.`, "ok");
-    refreshStatus();
-  }
+
 
   async function resetSession() {
     await chrome.runtime.sendMessage({ type: "CANCEL_SCHEDULE" }).catch(() => null);
@@ -307,8 +284,7 @@
     const ping = await send(tab.id, { type: "PING" });
     if (!ping) { pill.dataset.state = "offline"; pill.textContent = "Reload tab"; return; }
     pill.dataset.state = ping.running ? "running" : "idle";
-    pill.textContent = ping.watching ? "Watching" : ping.running ? "Running" : "Ready";
-    $("watchToggle").checked = !!ping.watching;
+    pill.textContent = ping.watching ? "Waiting for seats" : ping.running ? "Running" : "Ready";
   }
 
   function renderLastRun(r) {
@@ -375,7 +351,6 @@
     $("fillBtn").addEventListener("click", fillPage);
     $("startBtn").addEventListener("click", start);
     $("stopBtn").addEventListener("click", stop);
-    $("watchToggle").addEventListener("change", toggleWatch);
     $("syncBtn").addEventListener("click", () => doSync(false));
     $("resetBtn").addEventListener("click", resetSession);
     $("receiptBtn").addEventListener("click", () => chrome.tabs.create({ url: chrome.runtime.getURL("src/receipt/receipt.html") }));

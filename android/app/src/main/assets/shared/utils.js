@@ -241,8 +241,7 @@
     dryRun: true,
     autoAcceptSurcharge: false,
     allowPartial: false,   // keep fewer seats than asked instead of moving on
-    watch: false,          // "keep retrying until seats appear" (set per run, never saved on)
-    watchEvery: 5          // seconds between page refreshes while watching (min 3)
+    watchEvery: 5          // seconds between page refreshes while waiting for seats (min 3)
   });
 
   const oneOf = (v, list, dflt) => (list.includes(v) ? v : dflt);
@@ -278,7 +277,6 @@
       dryRun: b.dryRun === undefined ? D.dryRun : !!b.dryRun,
       autoAcceptSurcharge: !!b.autoAcceptSurcharge,
       allowPartial: !!b.allowPartial,
-      watch: !!b.watch,
       watchEvery: clamp(parseInt(b.watchEvery, 10) || D.watchEvery, 3, 300)
     };
   }

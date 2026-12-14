@@ -1,6 +1,6 @@
-# BD Rail Booking Helper — v1.5.0
+# BD Rail Booking Helper — v1.6.0
 
-**New in 1.4.0:** allow partial booking · keep retrying until seats appear · saved passengers with automatic form fill · OTP entry in the app page · sign-in through Cloudflare's human check · Stop = Cancel purchase · precise railway clock. Same booking engine as the Android app (repo `android/`). See CHANGELOG.md.
+**New in 1.4.0:** allow partial booking · retries by itself until seats appear · saved passengers with automatic form fill · OTP entry in the app page · sign-in through Cloudflare's human check · Stop = Cancel purchase · precise railway clock. Same booking engine as the Android app (repo `android/`). See CHANGELOG.md.
 
 
 A personal Chrome (Manifest V3) helper for **eticket.railway.gov.bd**. It remembers your trip, finds a train and class with free seats, picks seats by your preferences, and hands over to you at the OTP step. It can start at a set Dhaka time (for example, when tickets are released) and retry with fresh train lists.

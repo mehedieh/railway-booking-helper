@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0 — 2026-12-14
+- **Retrying is automatic.** The "Keep retrying until seats appear" tick is removed: every booking (Auto-book, Book on a train, scheduled start) now keeps refreshing the train list until seats appear or you press Stop. The interval is a setting ("Refresh while waiting for seats", min 3 s).
+- The service-worker watchdog now guards every retry refresh (reloads one that failed to load).
+- The popup status shows "Waiting for seats" while a run is retrying.
+
 ## 1.5.0 — 2026-12-14
 - **Removed the retry limit** ("Attempts 1–50", "Wait between", "Refresh between attempts"). Auto-book now makes one pass over the train list; to keep trying, tick **Keep retrying until seats appear** (no limit, refresh every N s, min 3).
 - **Scheduled starts keep retrying by themselves** until seats appear (or Stop), at the keep-retrying interval, so seats that show a few seconds after the release second aren't missed.

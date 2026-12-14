@@ -92,18 +92,20 @@ async def main():
         print("2b auto-accept:", ok, "dialog gone:", await pg.evaluate("!document.querySelector('#dlg .modal')"), "| step:", ov["step"], "| surcharge:", lr.get("surcharge"), "|", [l for l in ov["log"] if "service-charge" in l], errs)
         await pg.close()
 
-        # ---- 3a. No retry limit any more: a plain run makes one pass and says how to keep trying
+        # ---- 3a. Every run retries by itself (no switch, no limit) until Stop
         pg, tid, errs = await fresh({"avail": 0})
         await send(tid, {"type":"START_RUN","booking":base})
-        await asyncio.sleep(4)
+        await asyncio.sleep(8)
+        ping = await send(tid, {'type':'PING'})
         ov = await overlay_log(pg)
-        print(f"3a single pass: loads={state['loads']} stopped={not (await send(tid, {'type':'PING'}))['running']} step={ov['step']} last={ov['log'][-1:]}")
+        print(f"3a auto-retry: loads={state['loads']} still running={ping and ping['running']} waiting={ping and ping.get('watching')} step={ov['step']}")
+        await send(tid, {"type":"STOP_RUN"}); await asyncio.sleep(0.5)
         await pg.close()
 
         # ---- 3. Keep retrying until seats appear: seats only on 3rd load
         pg, tid, errs = await fresh({"avail": 0, "availAfterLoad": 3})
         t0 = time.time()
-        print("3 start:", await send(tid, {"type":"START_RUN","booking":{**base, "watch": True}}))
+        print("3 start:", await send(tid, {"type":"START_RUN","booking":base}))
         ok = await wait_for(pg, "document.querySelectorAll('.seat-selected').length===2", 40)
         ov = await overlay_log(pg)
         print(f"3 refresh-retry: ok={ok} loads={state['loads']} t={time.time()-t0:.1f}s step={ov and ov['step']} log={ov and ov['log'][:2]} errs={errs}")

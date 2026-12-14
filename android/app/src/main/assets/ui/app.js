@@ -35,7 +35,7 @@
     arming: false,
     armNavAt: 0,
     attn: null,
-    watch: null,          // { since, lostAt, idleAt, restarts } while "keep retrying" is ticked
+    watch: null,          // { since, lostAt, idleAt, restarts, booking } while a run waits for seats
     login: null           // { wasOnResults, status } while waiting for the human check
   };
 
@@ -104,7 +104,6 @@
   Native.on("scheduleStarted", (m) => {
     if (S.schedule && (!m || !m.scheduleId || m.scheduleId === S.schedule.id)) setSchedule({ ...S.schedule, state: "started", startedAt: Date.now() });
     Native.call("cancelAlarm");
-    S.watch = { since: Date.now(), lostAt: 0, idleAt: 0, restarts: 0 }; // scheduled runs keep retrying
     showScreen("live");
   });
   Native.on("cancelSchedule", () => { if (S.schedule) clearSchedule(false); });
@@ -144,6 +143,7 @@
     const page = pageNow();
     if (S.login && page && !page.loginForm && !page.path.toLowerCase().includes("/login")) signedIn();
     maybeAutoFill();
+    followWatch();
     renderConn();
     renderTrains();
     renderLive();
@@ -334,7 +334,6 @@
     if (S.login) Native.call("siteStatus", { text: S.login.status });
     else Native.call("siteStatus", { text: `${p.mode === "IDLE" ? "Helper attached" : p.mode === "DRY-RUN" ? "Practice" : "Live"} · ${p.step}${p.timer ? ` · ${p.timer.value}` : ""}` });
     if (S.lastRunning !== running) { S.lastRunning = running; renderTrains(); }
-    renderWatch();
     updateAwake();
   }
 
@@ -523,10 +522,11 @@
     if (!reply.ok) return toast(reply.note || "Could not start.", "error");
     S.attn = null; renderAttention();
     showScreen("live");
+    toast(`Auto-book started. If no seats are free yet, it refreshes every ${S.booking.watchEvery} s until they appear.`, "ok");
   }
 
   async function stopAll() {
-    if (S.watch) await stopWatch(true);
+    S.watch = null;
     const page = pageNow();
     const p = S.panel || {};
     const holding = (page && (page.otpOpen || page.seatMapOpen)) || /handed over|otp|seats selected|confirm|continu/i.test(p.step || "");
@@ -931,45 +931,14 @@
     });
   }
 
-  // ---- keep retrying until seats appear ----
-  const WATCH_DONE = /^(Dry-run complete|Confirm to continue|Handed over|OTP|Stopped|Purchase cancelled|Error|Continuing|Selecting seats|Checking coaches|Opening)/i;
-  async function startWatch() {
-    await saveNow();
-    const b = S.booking;
-    if (!requireFields(b, ["from", "to", "date", "class1"])) { $("watchToggle").checked = false; return; }
-    if (S.site && S.site.run && S.site.run.running) { $("watchToggle").checked = false; return toast("A booking is already running.", "error"); }
-    S.watch = { since: Date.now(), lostAt: 0, idleAt: 0, restarts: 0 };
-    renderWatch();
-    let page = pageNow();
-    if (!(page && page.onResults)) {
-      S.connected = false;
-      await Native.call("navigate", { url: U.searchUrl(b) });
-      page = await waitPage((p) => p.onResults, 25000);
-    }
-    if (!S.watch) return; // unticked meanwhile
-    if (!page) { $("watchToggle").checked = false; S.watch = null; renderWatch(); return toast("The train list didn’t load. Check you’re signed in, then try again.", "error"); }
-    const r = await cmd("START", { booking: { ...b, watch: true } });
-    if (!r.ok) { S.watch = null; $("watchToggle").checked = false; renderWatch(); return toast(r.note || "Could not start watching.", "error"); }
-    toast(`Watching: refreshing every ${b.watchEvery} s until seats appear.`, "ok");
-  }
-  async function stopWatch(silent) {
-    if (!S.watch) return;
-    S.watch = null;
-    renderWatch();
+  // ---- every booking keeps retrying until seats appear (no switch) ----
+  const WATCH_DONE = /^(Dry-run complete|Confirm to continue|Handed over|OTP|Stopped|Purchase cancelled|Error|Continuing|Selecting seats|Checking coaches|Opening|Finished|Schedule cancelled)/i;
+  /** Begin guarding a run that is waiting for seats (set from the page's state). */
+  function followWatch() {
     const run = (S.site && S.site.run) || {};
-    const p = S.panel || {};
-    if (run.running && /^(Watching|Waiting|Refreshing)/i.test(p.step || "")) await cmd("STOP");
-    if (!silent) toast("Stopped watching.", "ok");
+    if (run.watching && !S.watch) S.watch = { since: Date.now(), lostAt: 0, idleAt: 0, restarts: 0, booking: run.booking || { ...S.booking } };
   }
-  function renderWatch() {
-    const on = !!S.watch;
-    $("watchToggle").checked = on;
-    $("watchCard").classList.toggle("on", on);
-    const p = S.panel || {};
-    $("watchStatus").textContent = on
-      ? `${/^Watching/.test(p.step || "") ? p.step : "Starting…"}${p.timer && /CHECK/.test(p.timer.label) ? ` · next in ${p.timer.value}` : ""}`
-      : "Minimum 3 seconds. Uses your Home search, class and seat count.";
-  }
+
   /** Keeps a watch alive across page reloads that fail, and ends it when booking takes over. */
   function watchTick() {
     const w = S.watch;
@@ -984,11 +953,11 @@
     }
     w.lostAt = 0;
     if (run.running) { w.idleAt = 0; return; }
-    if (WATCH_DONE.test(step) && now - w.since > 3000) { S.watch = null; renderWatch(); return; } // seats found / stopped
+    if (WATCH_DONE.test(step) && now - w.since > 3000) { S.watch = null; return; } // seats found / stopped
     if (!w.idleAt) w.idleAt = now;
     if (now - w.idleAt > 8000 && w.restarts < 50) { // the page came back without resuming: start again
       w.idleAt = now; w.restarts++;
-      cmd("START", { booking: { ...S.booking, watch: true } });
+      cmd("START", { booking: w.booking || S.booking });
     }
   }
 
@@ -1044,7 +1013,6 @@
     $("timeFilter").addEventListener("click", (e) => { const b = e.target.closest("button[data-value]"); if (b) setFilter(b.dataset.value); });
     $("refreshBtn").addEventListener("click", () => { S.connected = false; Native.call("reloadSite"); renderTrains(); });
     $("autoBtn").addEventListener("click", autoBook);
-    $("watchToggle").addEventListener("change", () => ($("watchToggle").checked ? startWatch() : stopWatch()));
 
     $("livePrimary").addEventListener("click", async () => {
       $("livePrimary").hidden = true;

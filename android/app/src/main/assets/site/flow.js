@@ -575,7 +575,6 @@
     const summary = { train: trainLabel(card), cls: cand.cls, coach: usedCoaches.join(" + "), seats: chosen, details,
       surcharge: run.surcharge || (P && P.acceptCount > run.acceptsAtStart && P.lastPct ? `${P.lastPct}%` : null) };
     if (chosen.length < n) summary.partial = `${chosen.length} of ${n}`;
-    if (b.watch) O.log("Watching ended: seats found.", "ok");
     O.log(`Coach ${summary.coach}: ${chosen.join(", ")}${summary.partial ? ` (${summary.partial} seats)` : ""}`, "ok");
     if (details.length) O.log(details.join(" ; "));
 
@@ -668,16 +667,15 @@
 
     if (opts.reloadFirst) await reloadFor(firstAttempt);
 
-    // One pass over the train list. Watch mode ("keep retrying until seats appear",
-    // also used by scheduled starts) refreshes every b.watchEvery seconds, with no limit.
-    const watching = !!b.watch;
-    const maxTries = watching ? Infinity : 1;
-    if (watching && !opts.resumed) O.log(`Watching for seats: refreshing every ${b.watchEvery} s until they appear. Stop to end.`, "ok");
+    // Every run keeps retrying until seats appear: if nothing is bookable it
+    // refreshes the train list every b.watchEvery seconds, with no limit, until
+    // it books or you press Stop.
+    if (!opts.resumed) O.log(`If no seats are free yet, I’ll refresh every ${b.watchEvery} s until they appear. Stop to end.`);
 
-    for (let attempt = firstAttempt; attempt <= maxTries; attempt++) {
+    for (let attempt = firstAttempt; ; attempt++) {
       check();
       const first = attempt === firstAttempt;
-      O.step(watching ? `Watching for seats · check ${attempt}` : "Finding your train");
+      O.step(attempt === 1 ? "Finding your train" : `Waiting for seats · check ${attempt}`);
       if (!first) {
         await reloadFor(attempt);
         if (!(await sessionCheck())) continue;
@@ -685,7 +683,7 @@
 
       const rows = await until(() => document.querySelector(SITE.results.classRow), first ? 15_000 : 6000);
       if (!rows) {
-        if (attempt === 1 && !watching) return finish("No train list on this page. Use “Open search page”, wait for trains to load, then Start.", "error");
+        if (attempt === 1) return finish("No train list on this page. Use “Open search page”, wait for trains to load, then Start.", "error");
         O.log("Train list not visible this time.", "warn");
       }
 
@@ -717,7 +715,8 @@
           unknownTime && !candidates.length ? "warn" : "info");
       }
 
-      if (watching && candidates.length) {
+      run.waiting = !candidates.length;
+      if (attempt > 1 && candidates.length) {
         O.log(`Seats appeared on check ${attempt}!`, "ok");
         O.attention("BD Rail: seats appeared", "Booking them now.");
       }
@@ -726,14 +725,12 @@
         if ((await tryCandidate(cand, b, n)) === "done") return;
       }
 
-      if (attempt < maxTries) {
-        if (!watching || attempt % 10 === 1 || candidates.length) {
-          O.log(candidates.length ? `${watching ? "Check" : "Attempt"} ${attempt}: every option was skipped.` : `${watching ? "Check" : "Attempt"} ${attempt}: no bookable seats yet.`, watching ? "info" : "warn");
-        }
-        await waitRetry(b.watchEvery, "NEXT CHECK");
+      run.waiting = true;
+      if (attempt % 10 === 1 || candidates.length) {
+        O.log(candidates.length ? `Check ${attempt}: every option was skipped — retrying.` : `Check ${attempt}: no bookable seats yet — retrying.`, attempt === 1 ? "warn" : "info");
       }
+      await waitRetry(b.watchEvery, "NEXT CHECK");
     }
-    finish("No bookable seats right now. Tick “Keep retrying until seats appear” to keep trying.", "warn");
   }
 
   // ============================================================ lifecycle
@@ -820,9 +817,8 @@
       disarm();
       O.log("Start time reached.", "ok");
       chrome.runtime.sendMessage({ type: "SCHEDULE_STARTED", scheduleId }).catch(() => {});
-      // A scheduled start keeps retrying until seats appear (Stop to end): at release
-      // time the seats can show up a few seconds after the exact second.
-      start({ ...booking, watch: true }, { reloadFirst: booking.reloadAtStart, scheduleId, keepLog: true });
+      // Like every run, a scheduled start keeps retrying until seats appear (Stop to end).
+      start(booking, { reloadFirst: booking.reloadAtStart, scheduleId, keepLog: true });
     };
     armed = {
       scheduleId,
@@ -844,7 +840,8 @@
 
   function state() {
     return { running: isRunning(), armed: !!armed, dryRun: run ? run.booking.dryRun : null,
-      watching: !!(isRunning() && run.booking && run.booking.watch) };
+      watching: !!(isRunning() && run.waiting),
+      booking: isRunning() ? run.booking : null }; // lets a helper restart exactly this run
   }
 
   /** Background cancelled the schedule: drop the countdown without echoing back. */

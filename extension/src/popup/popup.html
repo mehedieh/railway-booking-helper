@@ -205,13 +205,9 @@
       </div>
 
       <div class="card">
-        <h2>Keep retrying</h2>
-        <label class="tick-row" for="watchToggle">
-          <input type="checkbox" class="tick" id="watchToggle">
-          <span><strong>Keep retrying until seats appear</strong><small>Tick to start watching now: the railway page reloads at this interval and booking starts as soon as seats appear. Untick or press Stop to end.</small></span>
-        </label>
-        <div class="watch-row"><span>Refresh page every</span><input type="number" min="3" max="300" data-key="watchEvery" id="watchEvery"><span>seconds (min 3)</span></div>
-        <p class="hint">Scheduled starts keep retrying by themselves at this interval until seats appear.</p>
+        <h2>Retrying</h2>
+        <div class="watch-row"><span>Refresh while waiting for seats every</span><input type="number" min="3" max="300" data-key="watchEvery" id="watchEvery"><span>seconds (min 3)</span></div>
+        <p class="hint">Every booking keeps retrying until seats appear (or you press Stop).</p>
         <div class="row-between">
           <span class="label">Click speed</span>
           <div class="seg" data-key="speed" role="radiogroup" aria-label="Click speed">
