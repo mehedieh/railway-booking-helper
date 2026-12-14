@@ -237,13 +237,8 @@
         </div>
 
         <div class="card">
-          <h3>Retries &amp; speed</h3>
-          <div class="two">
-            <div class="field"><label>Attempts (1–50)</label><input data-key="maxTries" type="number" min="1" max="50"></div>
-            <div class="field"><label>Wait between</label>
-              <select data-key="retryEvery"><option value="3">3 s</option><option value="5">5 s</option><option value="10">10 s</option><option value="15">15 s</option><option value="30">30 s</option><option value="60">60 s</option></select></div>
-          </div>
-          <label class="toggle"><span><strong>Refresh train list between attempts</strong><small>Gets fresh availability each try.</small></span><input type="checkbox" class="switch" data-key="refreshBetweenRetries"></label>
+          <h3>Speed</h3>
+          <p class="small muted">To keep trying, tick “Keep retrying until seats appear” on the Book view. Scheduled starts keep retrying by themselves until seats appear.</p>
           <div class="seg wide" data-key="speed" role="radiogroup" aria-label="Click speed">
             <button type="button" data-value="human">Calm</button><button type="button" data-value="fast">Fast</button><button type="button" data-value="max">Max</button>
           </div>

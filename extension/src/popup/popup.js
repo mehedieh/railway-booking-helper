@@ -354,7 +354,7 @@
       $("startTime").classList.toggle("invalid", !t);
       if (t) { $("startTime").value = U.formatPickerTime(t); saveNow(); }
     });
-    $("maxTries").addEventListener("blur", () => { $("maxTries").value = readForm().maxTries; });
+    $("watchEvery").addEventListener("blur", () => { $("watchEvery").value = readForm().watchEvery; });
 
     $("swapBtn").addEventListener("click", () => {
       [$("from").value, $("to").value] = [$("to").value, $("from").value];

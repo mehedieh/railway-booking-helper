@@ -9,7 +9,7 @@ OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "out"); os.makedi
 TPL = open(os.path.join(HERE, "mock_site_v14.html")).read()
 DATE = (datetime.datetime.utcnow() + datetime.timedelta(hours=6, days=2))
 URL = f"https://eticket.railway.gov.bd/booking/train/search?fromcity=Dhaka&tocity=Chattogram&doj={DATE.strftime('%d-%b-%Y')}&class=SNIGDHA"
-BOOK = {"class1": "SNIGDHA", "from": "Dhaka", "to": "Chattogram", "date": DATE.strftime("%Y-%m-%d"), "speed": "max", "maxTries": 1}
+BOOK = {"class1": "SNIGDHA", "from": "Dhaka", "to": "Chattogram", "date": DATE.strftime("%Y-%m-%d"), "speed": "max"}
 cfg = {"avail": 6}
 results = []
 

@@ -657,7 +657,7 @@
     const n = b.seats;
     const firstAttempt = opts.attempt || 1;
     O.mode(b.dryRun ? "DRY-RUN" : "LIVE");
-    if (opts.resumed) O.log(`Train list refreshed — attempt ${firstAttempt}/${b.maxTries}.`);
+    if (opts.resumed && firstAttempt % 10 === 0) O.log(`Train list refreshed — check ${firstAttempt}.`);
     else O.log(b.dryRun ? "Dry-run: I will stop before CONTINUE PURCHASE." : "Live run: I will ask before CONTINUE PURCHASE and stop at OTP.", b.dryRun ? "info" : "ok");
 
     const trains = [b.train1, b.train2, b.train3].filter(Boolean);
@@ -668,17 +668,18 @@
 
     if (opts.reloadFirst) await reloadFor(firstAttempt);
 
-    // Watch mode: refresh the whole page every b.watchEvery seconds until seats appear.
+    // One pass over the train list. Watch mode ("keep retrying until seats appear",
+    // also used by scheduled starts) refreshes every b.watchEvery seconds, with no limit.
     const watching = !!b.watch;
-    const maxTries = watching ? Infinity : b.maxTries;
+    const maxTries = watching ? Infinity : 1;
     if (watching && !opts.resumed) O.log(`Watching for seats: refreshing every ${b.watchEvery} s until they appear. Stop to end.`, "ok");
 
     for (let attempt = firstAttempt; attempt <= maxTries; attempt++) {
       check();
       const first = attempt === firstAttempt;
-      O.step(watching ? `Watching for seats · check ${attempt}` : b.maxTries > 1 ? `Attempt ${attempt} of ${b.maxTries}` : "Finding your train");
+      O.step(watching ? `Watching for seats · check ${attempt}` : "Finding your train");
       if (!first) {
-        if (watching || b.refreshBetweenRetries) await reloadFor(attempt);
+        await reloadFor(attempt);
         if (!(await sessionCheck())) continue;
       }
 
@@ -729,10 +730,10 @@
         if (!watching || attempt % 10 === 1 || candidates.length) {
           O.log(candidates.length ? `${watching ? "Check" : "Attempt"} ${attempt}: every option was skipped.` : `${watching ? "Check" : "Attempt"} ${attempt}: no bookable seats yet.`, watching ? "info" : "warn");
         }
-        await waitRetry(watching ? b.watchEvery : b.retryEvery, watching ? "NEXT CHECK" : "NEXT TRY");
+        await waitRetry(b.watchEvery, "NEXT CHECK");
       }
     }
-    finish(`No seats after ${b.maxTries} attempt(s).`, "warn");
+    finish("No bookable seats right now. Tick “Keep retrying until seats appear” to keep trying.", "warn");
   }
 
   // ============================================================ lifecycle
@@ -819,7 +820,9 @@
       disarm();
       O.log("Start time reached.", "ok");
       chrome.runtime.sendMessage({ type: "SCHEDULE_STARTED", scheduleId }).catch(() => {});
-      start(booking, { reloadFirst: booking.reloadAtStart, scheduleId, keepLog: true });
+      // A scheduled start keeps retrying until seats appear (Stop to end): at release
+      // time the seats can show up a few seconds after the exact second.
+      start({ ...booking, watch: true }, { reloadFirst: booking.reloadAtStart, scheduleId, keepLog: true });
     };
     armed = {
       scheduleId,

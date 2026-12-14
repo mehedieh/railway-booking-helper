@@ -1,4 +1,4 @@
-# BD Rail Helper — Android (v2.4.0)
+# BD Rail Helper — Android (v2.5.0)
 
 The BD Rail Booking Helper Chrome extension, rebuilt as an Android app. The helper is **always attached**: the app holds the real
 eticket.railway.gov.bd site in a built-in browser and injects the helper into every page, so there is no extension to switch on.
@@ -28,7 +28,7 @@ eticket.railway.gov.bd site in a built-in browser and injects the helper into ev
 - bKash/Nagad links open their apps. Rotating the phone never reloads a running booking.
 
 Safety rules: Cloudflare's check is ticked by you, OTP comes only from what you type, no payment actions, one confirmation before CONTINUE PURCHASE,
-max 4 seats / 50 attempts / ≥3 s apart.
+max 4 seats, keep-retrying refreshes ≥3 s apart.
 
 ## Build (GitHub Actions)
 Push to `android-app`. When `versionName` in `app/build.gradle.kts` is new, a signed build also publishes a GitHub release (`android-v<version>`) with the APK and `RELEASE_NOTES.md`. The workflow `.github/workflows/android.yml` (repo root) builds `assembleRelease` and uploads the APK as an artifact.

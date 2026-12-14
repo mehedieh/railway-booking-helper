@@ -420,11 +420,11 @@ async def main():
 
         # N. partial booking: 4 seats asked, best coach has 2
         cfg.update(avail=3, coaches={"CHA": [1, 1, 0, 0, 0, 0, 0, 0], "KA": [1, 0, 0, 0, 0, 0, 0, 0]})
-        await set_booking(seats=4, dryRun=True, allowPartial=False, train1="", class1="SNIGDHA", speed="max", maxTries=1)
+        await set_booking(seats=4, dryRun=True, allowPartial=False, train1="", class1="SNIGDHA", speed="max")
         await open_results()
         await app.click("#tabbar [data-go=trains]")
         await app.click("#autoBtn")
-        off_ok = await until(app, "/No seats after/.test(document.getElementById('liveStep').textContent + ' ' + document.getElementById('liveLog').textContent)", 20)
+        off_ok = await until(app, "/No bookable seats/.test(document.getElementById('liveStep').textContent + ' ' + document.getElementById('liveLog').textContent)", 20)
         await set_booking(allowPartial=True)
         await open_results()
         await app.click("#tabbar [data-go=trains]")

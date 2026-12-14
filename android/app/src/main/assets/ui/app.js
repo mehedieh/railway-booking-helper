@@ -104,6 +104,7 @@
   Native.on("scheduleStarted", (m) => {
     if (S.schedule && (!m || !m.scheduleId || m.scheduleId === S.schedule.id)) setSchedule({ ...S.schedule, state: "started", startedAt: Date.now() });
     Native.call("cancelAlarm");
+    S.watch = { since: Date.now(), lostAt: 0, idleAt: 0, restarts: 0 }; // scheduled runs keep retrying
     showScreen("live");
   });
   Native.on("cancelSchedule", () => { if (S.schedule) clearSchedule(false); });

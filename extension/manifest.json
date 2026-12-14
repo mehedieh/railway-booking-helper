@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "BD Rail Booking Helper",
   "short_name": "BD Rail Helper",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Personal helper for eticket.railway.gov.bd with a full-page app synced to your signed-in tab: live train list, one-click booking, scheduled start. You handle login, OTP and payment.",
   "minimum_chrome_version": "116",
   "permissions": [

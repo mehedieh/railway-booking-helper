@@ -44,7 +44,7 @@ async def main():
         for pg in ctx.pages:
             if "welcome" in pg.url: print("welcome page opened"); await pg.close()
         ctl = await ctx.new_page(); await ctl.goto(f"chrome-extension://{ext}/src/popup/popup.html")
-        base = {"class1":"SNIGDHA","seats":2,"coaches":"KA","dryRun":True,"from":"Dhaka","to":"Chattogram","date":"2026-11-27","maxTries":5,"retryEvery":3,"speed":"max"}
+        base = {"class1":"SNIGDHA","seats":2,"coaches":"KA","dryRun":True,"from":"Dhaka","to":"Chattogram","date":"2026-11-27","watchEvery":3,"speed":"max"}
 
         async def fresh(cfg):
             state.update(loads=0, cfg=cfg)
@@ -92,10 +92,18 @@ async def main():
         print("2b auto-accept:", ok, "dialog gone:", await pg.evaluate("!document.querySelector('#dlg .modal')"), "| step:", ov["step"], "| surcharge:", lr.get("surcharge"), "|", [l for l in ov["log"] if "service-charge" in l], errs)
         await pg.close()
 
-        # ---- 3. Retry with page refresh: seats appear only on 3rd load
+        # ---- 3a. No retry limit any more: a plain run makes one pass and says how to keep trying
+        pg, tid, errs = await fresh({"avail": 0})
+        await send(tid, {"type":"START_RUN","booking":base})
+        await asyncio.sleep(4)
+        ov = await overlay_log(pg)
+        print(f"3a single pass: loads={state['loads']} stopped={not (await send(tid, {'type':'PING'}))['running']} step={ov['step']} last={ov['log'][-1:]}")
+        await pg.close()
+
+        # ---- 3. Keep retrying until seats appear: seats only on 3rd load
         pg, tid, errs = await fresh({"avail": 0, "availAfterLoad": 3})
         t0 = time.time()
-        print("3 start:", await send(tid, {"type":"START_RUN","booking":base}))
+        print("3 start:", await send(tid, {"type":"START_RUN","booking":{**base, "watch": True}}))
         ok = await wait_for(pg, "document.querySelectorAll('.seat-selected').length===2", 40)
         ov = await overlay_log(pg)
         print(f"3 refresh-retry: ok={ok} loads={state['loads']} t={time.time()-t0:.1f}s step={ov and ov['step']} log={ov and ov['log'][:2]} errs={errs}")
@@ -111,6 +119,14 @@ async def main():
         ok = await wait_for(pg, "document.querySelectorAll('.seat-selected').length===2", 25)
         sch = (await sw.evaluate("chrome.storage.local.get('schedule')")).get("schedule", {})
         print(f"4 scheduled run: ok={ok} loads={state['loads']} schedule_state={sch.get('state')} started_late_ms={sch.get('startedAt',0)-start_at} errs={errs}")
+        await pg.close()
+
+        # ---- 4b. Scheduled start with no seats at the start second: keeps retrying until they appear
+        pg, tid, errs = await fresh({"avail": 0, "availAfterLoad": 4})
+        start_at = int(time.time()*1000) + 5000
+        await ctl.evaluate("([b,t,s]) => chrome.runtime.sendMessage({type:'REGISTER_SCHEDULE', booking:b, tabId:t, startAt:s, targetDhakaMs:s, offsetMs:0})", [base, tid, start_at])
+        ok = await wait_for(pg, "document.querySelectorAll('.seat-selected').length===2", 40)
+        print(f"4b scheduled keeps retrying: ok={ok} loads={state['loads']} errs={errs}")
         await pg.close()
 
         # ---- 5. Schedule then cancel via STOP

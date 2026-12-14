@@ -205,30 +205,13 @@
       </div>
 
       <div class="card">
-        <h2>Retries</h2>
-        <div class="grid2">
-          <div class="field">
-            <label for="maxTries">Attempts (1–50)</label>
-            <input id="maxTries" data-key="maxTries" type="number" min="1" max="50" step="1">
-          </div>
-          <div class="field">
-            <label for="retryEvery">Wait between</label>
-            <select id="retryEvery" data-key="retryEvery">
-              <option value="3">3 seconds</option><option value="5">5 seconds</option>
-              <option value="10">10 seconds</option><option value="15">15 seconds</option>
-              <option value="30">30 seconds</option><option value="60">60 seconds</option>
-            </select>
-          </div>
-        </div>
-        <label class="toggle">
-          <span><strong>Refresh train list between attempts</strong><small>Without this, retries only re-read the same page.</small></span>
-          <input type="checkbox" class="switch" data-key="refreshBetweenRetries">
-        </label>
+        <h2>Keep retrying</h2>
         <label class="tick-row" for="watchToggle">
           <input type="checkbox" class="tick" id="watchToggle">
           <span><strong>Keep retrying until seats appear</strong><small>Tick to start watching now: the railway page reloads at this interval and booking starts as soon as seats appear. Untick or press Stop to end.</small></span>
         </label>
         <div class="watch-row"><span>Refresh page every</span><input type="number" min="3" max="300" data-key="watchEvery" id="watchEvery"><span>seconds (min 3)</span></div>
+        <p class="hint">Scheduled starts keep retrying by themselves at this interval until seats appear.</p>
         <div class="row-between">
           <span class="label">Click speed</span>
           <div class="seg" data-key="speed" role="radiogroup" aria-label="Click speed">

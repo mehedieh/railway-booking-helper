@@ -1,4 +1,4 @@
-# BD Rail Booking Helper — v1.4.0
+# BD Rail Booking Helper — v1.5.0
 
 **New in 1.4.0:** allow partial booking · keep retrying until seats appear · saved passengers with automatic form fill · OTP entry in the app page · sign-in through Cloudflare's human check · Stop = Cancel purchase · precise railway clock. Same booking engine as the Android app (repo `android/`). See CHANGELOG.md.
 
@@ -77,4 +77,4 @@ If the railway website changes its markup, edit **`src/shared/selectors.js`** on
 - Seat-map "window seat" detection assumes the outer seat of each side is the window.
 - Departure-time filtering reads the time from the train card text; if it can’t be read, that train is skipped rather than guessed.
 - Clock sync is an estimate (±0.5 s when only the railway server clock is reachable).
-- Use it for your own journeys and within the railway’s terms; the helper keeps sensible limits (max 4 seats, max 50 attempts, ≥ 3 s between attempts).
+- Use it for your own journeys and within the railway’s terms; the helper keeps sensible limits (max 4 seats, ≥ 3 s between attempts).

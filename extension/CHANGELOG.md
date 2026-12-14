@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.0 — 2026-12-14
+- **Removed the retry limit** ("Attempts 1–50", "Wait between", "Refresh between attempts"). Auto-book now makes one pass over the train list; to keep trying, tick **Keep retrying until seats appear** (no limit, refresh every N s, min 3).
+- **Scheduled starts keep retrying by themselves** until seats appear (or Stop), at the keep-retrying interval, so seats that show a few seconds after the release second aren't missed.
+
 ## 1.4.0 — 2026-12-11
 Feature parity with the Android app (2.4.0); the booking engine is now one shared codebase.
 - **Allow partial booking** (popup + app → Coaches & seats).
