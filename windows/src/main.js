@@ -42,7 +42,7 @@ function layout() {
   if (!win || win.isDestroyed()) return;
   const { width, height } = win.getContentBounds();
   const narrow = width < 860;
-  const panelW = !panelVisible ? 0 : narrow ? width : Math.min(460, Math.max(400, Math.round(width * 0.34)));
+  const panelW = !panelVisible ? 0 : narrow ? width : Math.min(920, Math.max(680, Math.round(width * 0.58)));
   appView.setBounds({ x: 0, y: 0, width: panelW, height });
   appView.setVisible(panelW > 0);
   const siteX = narrow && panelVisible ? width : panelW; // narrow: helper covers, site keeps running behind
@@ -266,10 +266,10 @@ function openExternal(url) {
 function createWindow() {
   const saved = store.get(["__windowBounds"]).__windowBounds || {};
   win = new BrowserWindow({
-    width: saved.width || 1380, height: saved.height || 900,
+    width: saved.width || 1500, height: saved.height || 940,
     x: saved.x, y: saved.y, minWidth: 430, minHeight: 640,
     title: "BD Rail Helper", icon: fs.existsSync(path.join(__dirname, "..", "assets", "icon.png")) ? path.join(__dirname, "..", "assets", "icon.png") : undefined,
-    backgroundColor: "#EDEDED", show: false,
+    backgroundColor: "#C9CAC4", show: false,
     webPreferences: { contextIsolation: true, nodeIntegration: false }
   });
   win.removeMenu();
