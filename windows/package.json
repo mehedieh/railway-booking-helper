@@ -61,5 +61,5 @@
     "test": "node --check src/main.js && node --check src/preload-app.js && node --check src/preload-site.js && node --check src/preload-toolbar.js && node --check src/toolbar.js && node --check src/assets/ui/app.js && node test/smoke.js",
     "icon": "python scripts/make-icon.py"
   },
-  "version": "2.6.0"
+  "version": "2.7.0"
 }
