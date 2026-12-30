@@ -1,0 +1,19 @@
+/* Windows desktop tweaks — same v2.6.0 UI, mouse-friendly in a side panel. */
+html { scrollbar-width: thin; scrollbar-color: #c9c9c9 transparent; }
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-thumb { background: #c9c9c9; border-radius: 99px; border: 2px solid var(--bg); }
+::-webkit-scrollbar-track { background: transparent; }
+button, .chip, .fchip, .seg button, .suggest .opt { transition: background .12s, border-color .12s, transform .08s; }
+.btn:hover:not(:disabled), .chip:hover, .fchip:hover { filter: brightness(.97); }
+.btn.primary:hover:not(:disabled), .fab:hover { background: var(--orange-2); }
+.circle-btn:hover { border-color: var(--orange); }
+.tabbar button:hover { background: rgba(255,255,255,.28); }
+.tabbar button[aria-current="page"]:hover { background: var(--orange); }
+.suggest .opt:hover { background: var(--field); }
+input, select { user-select: text; }
+body { user-select: none; }
+.log, .pass-foot, .promo-note, .note { user-select: text; }
+@media (min-width: 520px) {
+  .screen { max-width: 560px; margin: 0 auto; }
+  .tabbar { left: 50%; right: auto; transform: translateX(-50%); width: min(520px, calc(100% - 28px)); }
+}
