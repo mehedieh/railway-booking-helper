@@ -1,19 +1,98 @@
-/* Windows desktop tweaks — same v2.6.0 UI, mouse-friendly in a side panel. */
-html { scrollbar-width: thin; scrollbar-color: #c9c9c9 transparent; }
-::-webkit-scrollbar { width: 9px; height: 9px; }
-::-webkit-scrollbar-thumb { background: #c9c9c9; border-radius: 99px; border: 2px solid var(--bg); }
+/* BD Rail Helper for Windows — desktop workspace UI (v2.7).
+   Reference style: muted grey canvas, off-white bordered panels, dense
+   mono uppercase labels, square corners, single orange accent. Same
+   screens/features as Android v2.6, laid out for a computer. */
+:root {
+  --bg: #C9CAC4; --card: #F4F4F0; --field: #E9E9E3; --line: #B7B8B0;
+  --text: #161613; --text-2: #3E3E38; --muted: #77776E;
+  --orange: #E85A24; --orange-2: #F26A35; --orange-ink: #B8441B;
+  --orange-soft: #F6D9CC; --r: 10px; --r-md: 8px; --r-sm: 6px; --nav-h: 54px;
+}
+html { scrollbar-width: thin; scrollbar-color: #9a9b93 transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #9a9b93; border-radius: 2px; border: 2px solid var(--bg); }
 ::-webkit-scrollbar-track { background: transparent; }
-button, .chip, .fchip, .seg button, .suggest .opt { transition: background .12s, border-color .12s, transform .08s; }
-.btn:hover:not(:disabled), .chip:hover, .fchip:hover { filter: brightness(.97); }
-.btn.primary:hover:not(:disabled), .fab:hover { background: var(--orange-2); }
-.circle-btn:hover { border-color: var(--orange); }
-.tabbar button:hover { background: rgba(255,255,255,.28); }
-.tabbar button[aria-current="page"]:hover { background: var(--orange); }
-.suggest .opt:hover { background: var(--field); }
-input, select { user-select: text; }
-body { user-select: none; }
-.log, .pass-foot, .promo-note, .note { user-select: text; }
-@media (min-width: 520px) {
-  .screen { max-width: 560px; margin: 0 auto; }
-  .tabbar { left: 50%; right: auto; transform: translateX(-50%); width: min(520px, calc(100% - 28px)); }
+body { font: 13.5px/1.45 "Segoe UI", system-ui, sans-serif; user-select: none; }
+input, select, .log, .pass-foot, .promo-note, .note { user-select: text; }
+.mono, .tag, .chip, .btn, .sec-head h2, .rf small, .field, .tabbar button::after {
+  font-family: "Cascadia Mono", Consolas, "Segoe UI", monospace;
+}
+/* ---- workspace frame ---- */
+.screen { padding: 0 14px 10px; }
+.top, .bar { border-bottom: 1px solid var(--line); margin: 0 -14px 12px; padding: 12px 16px 10px; background: #DEDED8; }
+.top::before { content: "BD RAIL HELPER  ·  WINDOWS WORKSPACE"; display: block;
+  font: 10px "Cascadia Mono", Consolas, monospace; letter-spacing: .14em; color: var(--muted); margin-bottom: 8px; }
+.top-row { align-items: center; }
+.avatar { width: 34px; height: 34px; border-radius: 6px; background: var(--text); }
+.avatar svg { width: 18px; height: 18px; }
+.circle-btn { width: 34px; height: 34px; border-radius: 6px; border-color: var(--line); background: var(--card); }
+.hi { margin: 10px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .12em;
+  font-family: "Cascadia Mono", Consolas, monospace; color: var(--muted); }
+.big { font-size: 30px; font-weight: 650; letter-spacing: -.01em; text-transform: uppercase; }
+.bar-title { text-align: left; }
+.bar-title h1 { font-size: 17px; font-weight: 650; text-transform: uppercase; letter-spacing: .02em; }
+.page-sub { text-align: left; margin: 0 2px 12px; }
+/* ---- panels & fields ---- */
+.card, .promo { border: 1px solid var(--line); border-radius: var(--r); box-shadow: 0 1px 0 rgba(0,0,0,.06); margin: 0 0 12px; }
+.card { padding: 14px; }
+.sec-head { margin: 16px 2px 8px; }
+.sec-head h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .14em; color: var(--text-2); }
+.pill-field { border-radius: 6px; border: 1px solid var(--line); min-height: 52px; padding: 7px 8px 7px 12px; }
+.rf small, .field { font-size: 10px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
+.rf input, .rf select, .date-text { font-size: 15px; }
+.pf-ico { width: 32px; height: 32px; border-radius: 6px; border: 1px solid var(--line); }
+.swap { border-radius: 6px; border: 1px solid var(--line); right: 48px; width: 32px; height: 32px; }
+.chip { border-radius: 4px; border-color: var(--line); background: var(--card);
+  font-size: 11px; text-transform: uppercase; letter-spacing: .08em; padding: 6px 11px; }
+.chip.on { background: var(--text); }
+.btn { border-radius: 6px; text-transform: uppercase; letter-spacing: .09em; font-size: 12px; font-weight: 600; padding: 11px 16px; }
+.btn.lg { padding: 14px 18px; font-size: 12.5px; }
+.btn.primary { background: var(--orange); }
+.btn.primary:hover:not(:disabled) { background: var(--orange-2); }
+.btn.soft { background: var(--field); border: 1px solid var(--line); }
+.btn.white { background: var(--orange); color: #fff; }
+.switch { width: 40px; height: 22px; border-radius: 4px; }
+.switch::after { width: 16px; height: 16px; border-radius: 3px; }
+.switch:checked::after { transform: translateX(18px); }
+.seg { border-radius: 6px; border: 1px solid var(--line); }
+.seg button { border-radius: 4px; }
+input[type="text"], input:not([type]), select, textarea { border-radius: 6px; }
+/* ---- auto-book panel: light panel, orange CTA (reference style) ---- */
+.promo { background: var(--card); color: var(--text); padding: 14px; }
+.promo-title { font-size: 26px; text-transform: uppercase; font-weight: 650; margin: 16px 0 14px; }
+.tag { border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; font-size: 10.5px;
+  text-transform: uppercase; letter-spacing: .1em; color: var(--text-2); background: var(--field); }
+.promo-note { color: var(--muted); }
+.glass-field { background: var(--field); border: 1px solid var(--line); border-radius: 6px; color: var(--text); }
+.glass-field small { color: var(--muted); text-transform: uppercase; letter-spacing: .1em; font-size: 10px; }
+.banner { background: var(--orange-soft); border: 1px solid var(--orange); border-radius: 6px; color: var(--text); }
+/* ---- bottom tab bar -> desktop status/nav bar with labels ---- */
+.tabbar { left: 0; right: 0; bottom: 0; height: 52px; border-radius: 0; background: #DEDED8;
+  border-top: 1px solid var(--line); padding: 6px 10px; gap: 6px; justify-content: flex-start; backdrop-filter: none; }
+.tabbar button { width: auto; flex: 1; height: 40px; border-radius: 6px; border: 1px solid transparent;
+  background: transparent; color: var(--text-2); display: flex; align-items: center; justify-content: center; gap: 7px; }
+.tabbar button svg { width: 17px; height: 17px; }
+.tabbar button::after { content: attr(aria-label); font-size: 10.5px; text-transform: uppercase; letter-spacing: .1em; }
+.tabbar button:hover { background: var(--card); border-color: var(--line); }
+.tabbar button[aria-current="page"] { background: var(--orange); border-color: var(--orange); color: #fff; }
+.spacer { height: 66px; }
+/* ---- desktop multi-column layout ---- */
+@media (min-width: 680px) {
+  #screen-home:not([hidden]) { display: grid; grid-template-columns: 1.15fr .85fr; gap: 0 12px; align-items: start; }
+  #screen-home .top { grid-column: 1 / -1; }
+  #screen-home .search-card { grid-column: 1; }
+  #screen-home .promo { grid-column: 2; }
+  #screen-home #lastRunSec, #screen-home .conn, #screen-home .spacer { grid-column: 1 / -1; }
+  #screen-settings:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; align-items: start; }
+  #screen-settings .bar, #screen-settings .page-sub, #screen-settings .sec-head,
+  #screen-settings .spacer { grid-column: 1 / -1; }
+  #screen-pax .card, #screen-live .card { max-width: none; }
+}
+.card.form input, .card.form select, .card.form textarea {
+  border-radius: 6px !important; border: 1px solid var(--line); background: var(--field);
+}
+@media (min-width: 680px) {
+  #screen-settings:not([hidden]) { display: block; columns: 2; column-gap: 12px; }
+  #screen-settings .bar, #screen-settings .page-sub, #screen-settings .spacer { column-span: all; }
+  #screen-settings .sec-head, #screen-settings .card { break-inside: avoid; }
 }
