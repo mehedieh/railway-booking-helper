@@ -3,6 +3,7 @@ name: Windows app
 on:
   workflow_dispatch:
   push:
+    branches: [android-app, main]
     tags: ["windows-v*"]
     paths:
       - "windows/**"
