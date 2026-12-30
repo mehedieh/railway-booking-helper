@@ -1,0 +1,65 @@
+{
+  "author": "Mehedi",
+  "build": {
+    "appId": "bd.rail.helper.windows",
+    "asar": true,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json",
+      "LICENSE",
+      "README.md"
+    ],
+    "nsis": {
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "oneClick": false,
+      "perMachine": false,
+      "shortcutName": "BD Rail Helper",
+      "artifactName": "BD-Rail-Helper-${version}-x64-setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "BD-Rail-Helper-${version}-portable.exe"
+    },
+    "productName": "BD Rail Helper",
+    "win": {
+      "icon": "assets/icon.ico",
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "arch": [
+            "x64"
+          ],
+          "target": "nsis"
+        },
+        {
+          "arch": [
+            "x64"
+          ],
+          "target": "portable"
+        }
+      ]
+    }
+  },
+  "description": "BD Rail Helper for Windows \u2014 the Android v2.6.0 app and booking engine, rebuilt as a Windows desktop app.",
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "license": "MIT",
+  "main": "src/main.js",
+  "name": "bd-rail-helper-windows",
+  "scripts": {
+    "dist": "electron-builder --win nsis portable --x64",
+    "dist:win": "electron-builder --win nsis portable --x64",
+    "pack": "electron-builder --dir",
+    "start": "electron .",
+    "test": "node --check src/main.js && node --check src/preload-app.js && node --check src/preload-site.js && node --check src/preload-toolbar.js && node --check src/toolbar.js && node --check src/assets/ui/app.js && node test/smoke.js",
+    "icon": "python scripts/make-icon.py"
+  },
+  "version": "2.7.0"
+}

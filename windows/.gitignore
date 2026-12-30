@@ -1,0 +1,5 @@
+node_modules/
+release/
+*.log
+assets/icon.png
+assets/icon.ico

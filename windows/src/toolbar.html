@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>BD Rail Helper</title>
+<style>
+  *{box-sizing:border-box} html,body{margin:0;height:100%}
+  body{font:13px/1.35 "Segoe UI",system-ui,sans-serif;background:#DEDED8;color:#161613;border-bottom:1px solid #B7B8B0;display:flex;align-items:center;gap:6px;padding:7px 10px;overflow:hidden}
+  button{border:1px solid #B7B8B0;background:#F4F4F0;color:#161613;border-radius:6px;height:32px;font-family:Consolas,monospace;font-size:12px;min-width:38px;padding:0 12px;cursor:pointer;font:inherit}
+  button:hover{border-color:#E85A24} button:disabled{opacity:.35;cursor:default}
+  button.helper{background:#E85A24;border-color:#E85A24;color:#fff;font-weight:600}
+  .url{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#F4F4F0;border:1px solid #B7B8B0;border-radius:6px;padding:7px 12px;color:#3E3E38;font-family:Consolas,monospace;font-size:12px}
+  .status{max-width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#B8441B;font-family:Consolas,monospace;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+  @media(max-width:760px){.status{display:none}}
+</style></head>
+<body>
+  <button class="helper" id="toggle" title="Show or hide the helper panel">‹ Helper</button>
+  <button id="back" title="Back (Alt+Left)">←</button>
+  <button id="forward" title="Forward (Alt+Right)">→</button>
+  <button id="reload" title="Reload railway page (Ctrl+R)">↻</button>
+  <button id="home" title="Railway home">⌂</button>
+  <div class="url" id="url" title="">eticket.railway.gov.bd</div>
+  <div class="status" id="status">Helper attached</div>
+  <button id="print" title="Print / save as PDF">Print</button>
+  <button id="external" title="Open this page in your browser">↗</button>
+  <script src="toolbar.js"></script>
+</body></html>
